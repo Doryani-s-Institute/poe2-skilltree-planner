@@ -25,7 +25,7 @@
       </div>
 
       <div class="metrics">
-        <span class="gold-metric"><span data-i18n="pts">天赋</span> <b id="m-pts">0</b>/123</span>
+        <span id="passive-metric" class="gold-metric"><span data-i18n="pts">天赋</span> <b id="m-pts">0</b>/<b id="m-pts-max">123</b></span>
         <span class="gold-metric"><span data-i18n="ascPts">升华</span> <b id="m-asc-pts">0</b>/8</span>
         <span class="cyan-metric"><span data-i18n="jewels">珠宝</span> <b id="m-jewels">0</b></span>
         <span><span data-i18n="fromNothing">从无到有</span> <b id="m-fn">0</b></span>
@@ -121,6 +121,13 @@
     <div class="sidebar-header">
       <h2 id="sidebar-title">珠宝与属性</h2>
       <button type="button" id="btn-toggle-sidebar" class="icon-btn" title="折叠/展开面板">»</button>
+    </div>
+    <div id="oracle-status" class="oracle-status" hidden>
+      <div class="oracle-status-items" role="status">
+        <span id="oracle-path" class="oracle-status-item"></span>
+        <span id="oracle-reality" class="oracle-status-item"></span>
+      </div>
+      <button type="button" id="oracle-jump" class="btn oracle-jump"></button>
     </div>
     <div class="sidebar-tabs" role="tablist">
       <button type="button" class="active" data-tab="jewels" data-i18n="tabJewels">珠宝模拟</button>

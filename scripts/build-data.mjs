@@ -485,8 +485,12 @@ for (const [id, n] of Object.entries(d10.nodes)) {
   if (n.grantedStrength) out.gStr = n.grantedStrength;
   if (n.grantedDexterity) out.gDex = n.grantedDexterity;
   if (n.grantedIntelligence) out.gInt = n.grantedIntelligence;
-  if (n.passivePointsGranted) out.gPts = n.passivePointsGranted;
+  const grantedPoints = (n.grantedPassivePoints ?? 0) + (n.passivePointsGranted ?? 0);
+  if (grantedPoints) out.gPts = grantedPoints;
   if (n.weaponPassivePointsGranted) out.gWpts = n.weaponPassivePointsGranted;
+  if (Array.isArray(n.keystonesInRadius) && n.keystonesInRadius.length) {
+    out.kir = n.keystonesInRadius.map(String);
+  }
   if (n.unlockConstraint) out.uc = n.unlockConstraint;
   if (n.flavourText?.length) out.flv = n.flavourText.map(cleanText).join(' ');
 

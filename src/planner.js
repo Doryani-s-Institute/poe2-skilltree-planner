@@ -7,6 +7,11 @@
   // PoE2 official PassiveTreeJewelDistanceMultiplier = 1.2 (from PoB2 Misc.lua / Data.lua)
   const JEWEL_WORLD_MULT = 1.2;
   const TOLERANCE = 2.0;
+  const ORACLE = 'Druid1';
+  const UNSEEN_PATH = '5571';
+  const ENTWINED_REALITIES = '32905';
+  const ENTWINED_RADIUS = 805 * JEWEL_WORLD_MULT;
+  const ENTWINED_COLOR = '#dce5f2';
 
   const GOLD = '#f2c14e';
   const ALLOC_GOLD = '#e9be5f';
@@ -94,7 +99,6 @@
     ascId: 'Shadow1',
     viewingAsc: false,
     allocated: new Map(), // id -> 'connected' | 'remote' | 'asc'
-    remoteOrigins: new Set(),
     attrChoice: new Map(), // id -> 'str' | 'dex' | 'int'
     activeJewels: new Map(), // nodeId -> { nodeId, mode, color, visible }
     savedPrefs: new Map(), // remember last mode/color per socket
@@ -167,6 +171,7 @@
 
   // Jewel coverage cache
   const coverageByNode = new Map(); // nodeId -> Array<{ sourceId, mode, color }>
+  const entwinedKeystones = new Set(); // IDs of validated main-tree sources
   const perSourceStats = new Map(); // sourceId -> { notables, smalls, overlaps }
   let overlappingNotables = [];
   let coveredNotablesCount = 0;
@@ -209,6 +214,12 @@
     return (cls.ascendancies || []).find((a) => a.id === state.ascId) || null;
   };
   const getActiveAscBaseId = () => getAsc()?.baseAscId || null;
+  const isOracleNode = (node) => node.uc?.ascendancy === ORACLE;
+
+  function isNodeUnlocked(node) {
+    return !!node && (!isOracleNode(node) ||
+      (state.ascId === ORACLE && state.allocated.has(UNSEEN_PATH)));
+  }
 
   function primaryAttrOfClass(cls) {
     if (!cls) return 'str';
@@ -284,14 +295,14 @@
     const visibleSources = [];
     for (const src of state.activeJewels.values()) {
       const sNode = nodesById.get(src.nodeId);
-      if (!sNode) continue;
+      if (!isNodeUnlocked(sNode)) continue;
       const radii = effectiveRadii(src.mode);
       perSourceStats.set(src.nodeId, { notables: 0, smalls: 0, overlaps: 0 });
       if (src.visible) visibleSources.push({ ...src, node: sNode, radii });
     }
 
     for (const n of mainNodes) {
-      if (n.k === 'class_start') continue;
+      if (n.k === 'class_start' || !isNodeUnlocked(n)) continue;
       let list = null;
       for (const src of visibleSources) {
         if (isNodeInSource(src.node, n, src.radii)) {
@@ -321,7 +332,8 @@
 
   // Allocation Engine (Main Tree + Remote Jewel Allocation + Ascendancy Tree)
   function canAllocateRemotely(node) {
-    if (!node || node.asc || node.k === 'class_start') return false;
+    if (!isNodeUnlocked(node) || node.asc || node.k === 'class_start') return false;
+    if (node.k !== 'keystone' && node.kir?.some(id => entwinedKeystones.has(id))) return true;
     const list = coverageByNode.get(node.id);
     if (!list) return false;
     for (const src of list) {
@@ -333,24 +345,7 @@
   function reconcileAllocation() {
     mainRouteCache = null;
     ascRouteCache = null;
-    const cls = getClass();
-    const entries = cls ? cls.entryIds : [];
-
-    // 1. Reconcile main tree connectivity
-    const connected = new Set(entries.filter((id) => state.allocated.has(id)));
-    const q = [...connected];
-    for (let i = 0; i < q.length; i++) {
-      const cur = q[i];
-      for (const nbId of neighbors.get(cur).keys()) {
-        const nb = nodesById.get(nbId);
-        if (!nb || nb.asc || nb.k === 'class_start') continue;
-        if (!state.allocated.has(nbId) || connected.has(nbId)) continue;
-        connected.add(nbId);
-        q.push(nbId);
-      }
-    }
-
-    // 2. Reconcile active ascendancy connectivity
+    // Resolve the ascendancy first, so a disconnected 5571 cannot open the main tree.
     const asc = getAsc();
     const ascConnected = new Set();
     if (asc && asc.startNodeId) {
@@ -368,27 +363,72 @@
       }
     }
 
-    for (const id of [...state.allocated.keys()]) {
+    for (const id of state.allocated.keys()) {
       const n = nodesById.get(id);
-      if (!n) { state.allocated.delete(id); continue; }
-      if (n.asc) {
-        if (asc && n.asc === asc.baseAscId && ascConnected.has(id)) {
-          state.allocated.set(id, 'asc');
-        } else {
-          state.allocated.delete(id);
-        }
-      } else {
-        if (connected.has(id)) {
-          state.allocated.set(id, 'connected');
-        } else if (state.remoteOrigins.has(id) && canAllocateRemotely(n)) {
-          state.allocated.set(id, 'remote');
-        } else {
-          state.allocated.delete(id);
-          state.remoteOrigins.delete(id);
-          state.attrChoice.delete(id);
+      if (!n || n.k === 'asc_start' || (n.asc && !ascConnected.has(id))) state.allocated.delete(id);
+      else if (n.asc) state.allocated.set(id, 'asc');
+    }
+
+    recomputeCoverage();
+    entwinedKeystones.clear();
+    const entwined = asc?.id === ORACLE && state.allocated.has(ENTWINED_REALITIES);
+    const connected = new Set();
+    const queue = [];
+    function connect(id) {
+      const n = nodesById.get(id);
+      if (!state.allocated.has(id) || connected.has(id) || !isNodeUnlocked(n) || n.asc || n.k === 'class_start') return;
+      connected.add(id);
+      queue.push(id);
+    }
+    for (const id of getClass().entryIds) connect(id);
+    for (let i = 0; i < queue.length; i++) {
+      for (const id of neighbors.get(queue[i]).keys()) connect(id);
+    }
+
+    // Remote points do not extend the connected path. A jewel-allocated keystone
+    // can, however, enable Entwined Realities for another allocated passive.
+    for (const id of connected) {
+      state.allocated.set(id, 'connected');
+      if (entwined && nodesById.get(id).k === 'keystone') entwinedKeystones.add(id);
+    }
+    const pending = new Set();
+    for (const id of state.allocated.keys()) {
+      if (!nodesById.get(id).asc && !connected.has(id)) pending.add(id);
+    }
+    let addedSource;
+    do {
+      addedSource = false;
+      for (const id of pending) {
+        const n = nodesById.get(id);
+        if (!canAllocateRemotely(n)) continue;
+        state.allocated.set(id, 'remote');
+        pending.delete(id);
+        if (entwined && n.k === 'keystone') {
+          entwinedKeystones.add(id);
+          addedSource = true;
         }
       }
+    } while (addedSource && pending.size);
+    for (const id of pending) state.allocated.delete(id);
+    for (const id of state.attrChoice.keys()) {
+      if (!state.allocated.has(id)) state.attrChoice.delete(id);
     }
+    const canKeepInteraction = (id) => {
+      const n = nodesById.get(id);
+      return !pending.has(id) && isNodeUnlocked(n) && (!n.asc || n.asc === asc?.baseAscId);
+    };
+    if (state.selectedPopoverId && !canKeepInteraction(state.selectedPopoverId)) closePopover();
+    if (state.highlightedOverlapId && !overlappingNotables.some(x => x.node.id === state.highlightedOverlapId)) {
+      state.highlightedOverlapId = null;
+    }
+    if (state.hoveredId && !canKeepInteraction(state.hoveredId)) {
+      state.hoveredId = null;
+      canvas.classList.remove('pointer');
+      hideTooltip();
+    }
+    hoverPlan = state.hoveredId ? planAllocation(state.hoveredId) : null;
+    if (hoverPlan && !tooltipEl.hidden) showTooltip(nodesById.get(state.hoveredId), hoverX, hoverY);
+    if (state.searchQuery) runSearch(state.searchQuery, true);
   }
 
   function buildMainRoutes() {
@@ -404,7 +444,7 @@
     }
     const cls = getClass();
     for (const id of cls?.entryIds || []) {
-      enqueue(id, null, state.allocated.has(id) ? 0 : 1);
+      if (isNodeUnlocked(nodesById.get(id))) enqueue(id, null, state.allocated.has(id) ? 0 : 1);
     }
     for (let cost = 0; cost < levels.length; cost++) {
       const lvl = levels[cost];
@@ -413,7 +453,7 @@
         const cur = lvl[i];
         for (const nbId of neighbors.get(cur).keys()) {
           const nb = nodesById.get(nbId);
-          if (!nb || nb.asc || nb.k === 'class_start') continue;
+          if (!isNodeUnlocked(nb) || nb.asc || nb.k === 'class_start') continue;
           enqueue(nbId, cur, cost + (state.allocated.has(nbId) ? 0 : 1));
         }
       }
@@ -442,7 +482,7 @@
         const cur = lvl[i];
         for (const nbId of neighbors.get(cur).keys()) {
           const nb = nodesById.get(nbId);
-          if (!nb || nb.asc !== asc.baseAscId || nb.k === 'asc_start') continue;
+          if (!isNodeUnlocked(nb) || nb.asc !== asc.baseAscId || nb.k === 'asc_start') continue;
           const stepCost = (state.allocated.has(nbId) || nb.free) ? 0 : 1;
           enqueue(nbId, cur, cost + stepCost);
         }
@@ -453,7 +493,7 @@
 
   function planAllocation(id) {
     const node = nodesById.get(id);
-    if (!node || node.k === 'class_start' || node.k === 'asc_start') return { kind: 'none', cost: 0 };
+    if (!isNodeUnlocked(node) || node.k === 'class_start' || node.k === 'asc_start') return { kind: 'none', cost: 0 };
     if (state.allocated.has(id)) return { kind: 'allocated', cost: 0, isAsc: !!node.asc };
 
     if (node.asc) {
@@ -486,11 +526,9 @@
     const defAttr = primaryAttrOfClass(getClass());
     if (plan.kind === 'allocated') {
       state.allocated.delete(id);
-      state.remoteOrigins.delete(id);
       state.attrChoice.delete(id);
     } else if (plan.kind === 'remote') {
       state.allocated.set(id, 'remote');
-      state.remoteOrigins.add(id);
       if (nodesById.get(id)?.attr && !state.attrChoice.has(id)) state.attrChoice.set(id, defAttr);
     } else if (plan.kind === 'asc') {
       for (const step of plan.path) state.allocated.set(step, 'asc');
@@ -525,7 +563,6 @@
     }
     state.activeJewels.set(nodeId, { nodeId, mode, color, visible: true });
     state.savedPrefs.set(nodeId, { mode, color });
-    recomputeCoverage();
     reconcileAllocation();
     onStateChanged();
   }
@@ -543,7 +580,6 @@
     const existing = state.activeJewels.get(nodeId);
     if (!existing) return;
     existing.visible = !existing.visible;
-    recomputeCoverage();
     reconcileAllocation();
     onStateChanged();
   }
@@ -551,7 +587,6 @@
   function removeJewel(nodeId) {
     if (!state.activeJewels.has(nodeId)) return;
     state.activeJewels.delete(nodeId);
-    recomputeCoverage();
     reconcileAllocation();
     onStateChanged();
   }
@@ -698,6 +733,10 @@
   }
 
   function getFrameKey(n, isAlloc, canAlloc) {
+    if (isOracleNode(n) && (n.k === 'small' || n.k === 'notable')) {
+      const base = n.k === 'notable' ? 'frame:OracleFrameNotable' : 'frame:OracleFrame';
+      return base + (isAlloc ? 'Allocated' : canAlloc ? 'CanAllocate' : 'Unallocated');
+    }
     if (n.k === 'keystone') {
       return isAlloc ? 'frame:KeystoneFrameAllocated' : canAlloc ? 'frame:KeystoneFrameCanAllocate' : 'frame:KeystoneFrameUnallocated';
     }
@@ -816,15 +855,19 @@
     const ascEdges = ascBaseId ? (edgesByAsc.get(ascBaseId) || []) : [];
 
     // 3a. Unallocated edges
+    const oracleEdges = [];
     ctx.beginPath();
     for (const e of mainEdges) {
       const a = nodesById.get(e[0]), b = nodesById.get(e[1]);
       if (!inView(a.x, a.y, 1200) && !inView(b.x, b.y, 1200)) continue;
+      if (!isNodeUnlocked(a) || !isNodeUnlocked(b)) continue;
       if (a.k === 'class_start' || b.k === 'class_start') continue;
-      traceEdge(e);
+      if (isOracleNode(a) || isOracleNode(b)) oracleEdges.push(e);
+      else traceEdge(e);
     }
     for (const e of ascEdges) {
       const a = nodesById.get(e[0]), b = nodesById.get(e[1]);
+      if (!isNodeUnlocked(a) || !isNodeUnlocked(b)) continue;
       if (!inView(a.x, a.y, 1200) && !inView(b.x, b.y, 1200)) continue;
       traceEdge(e);
     }
@@ -832,13 +875,19 @@
     ctx.lineWidth = Math.max(9, 0.9 / camera.scale);
     ctx.lineCap = 'round';
     ctx.stroke();
+    if (oracleEdges.length) {
+      ctx.beginPath();
+      for (const e of oracleEdges) traceEdge(e);
+      ctx.strokeStyle = '#6e6596';
+      ctx.stroke();
+    }
 
     // 3b. Entry lines from active class start to entryIds
     if (cls) {
       ctx.beginPath();
       for (const eid of cls.entryIds) {
         const en = nodesById.get(eid);
-        if (!en) continue;
+        if (!isNodeUnlocked(en)) continue;
         ctx.moveTo(cls.startX, cls.startY);
         ctx.lineTo(en.x, en.y);
       }
@@ -851,7 +900,7 @@
       for (const eid of cls.entryIds) {
         if (!state.allocated.has(eid)) continue;
         const en = nodesById.get(eid);
-        if (!en) continue;
+        if (!isNodeUnlocked(en)) continue;
         ctx.moveTo(cls.startX, cls.startY);
         ctx.lineTo(en.x, en.y);
       }
@@ -866,6 +915,7 @@
       for (const e of list) {
         const aId = e[0], bId = e[1];
         const a = nodesById.get(aId), b = nodesById.get(bId);
+        if (!isNodeUnlocked(a) || !isNodeUnlocked(b)) continue;
         if (a.k === 'class_start' || b.k === 'class_start') continue;
         const aOk = state.allocated.has(aId) || (asc && aId === asc.startNodeId);
         const bOk = state.allocated.has(bId) || (asc && bId === asc.startNodeId);
@@ -912,7 +962,7 @@
     for (const src of state.activeJewels.values()) {
       if (!src.visible) continue;
       const sn = nodesById.get(src.nodeId);
-      if (!sn) continue;
+      if (!isNodeUnlocked(sn)) continue;
       const { worldInner, worldOuter } = effectiveRadii(src.mode);
       if (!inView(sn.x, sn.y, worldOuter + 200)) continue;
 
@@ -951,28 +1001,39 @@
       ctx.restore();
     }
 
+    for (const id of entwinedKeystones) {
+      const sn = nodesById.get(id);
+      if (!inView(sn.x, sn.y, ENTWINED_RADIUS)) continue;
+      ctx.beginPath();
+      ctx.arc(sn.x, sn.y, ENTWINED_RADIUS, 0, Math.PI * 2);
+      ctx.strokeStyle = ENTWINED_COLOR;
+      ctx.lineWidth = 1 / camera.scale;
+      ctx.stroke();
+    }
+
     // 5. Render Nodes (Main Tree + Active Ascendancy)
     const detailed = camera.scale >= 0.028;
     const searchSet = state.searchMatches.length ? new Set(state.searchMatches) : null;
     const renderNodeList = (list) => {
       for (const rawNode of list) {
-        if (rawNode.k === 'class_start') continue;
+        if (rawNode.k === 'class_start' || !isNodeUnlocked(rawNode)) continue;
         if (!inView(rawNode.x, rawNode.y, 260)) continue;
         const n = resolveNode(rawNode);
         const allocKind = state.allocated.get(n.id);
         const isAlloc = !!allocKind || (asc && n.id === asc.startNodeId);
         const isHover = state.hoveredId === n.id;
         const r = nodeWorldRadius(n);
+        const showFrame = detailed || isOracleNode(n);
 
         // Quick check if adjacent to allocated (canAllocate visual highlight)
         let canAlloc = false;
-        if (!isAlloc && detailed) {
+        if (!isAlloc && showFrame) {
           if (n.asc) {
             for (const nbId of neighbors.get(n.id).keys()) {
               if (state.allocated.has(nbId) || (asc && nbId === asc.startNodeId)) { canAlloc = true; break; }
             }
           } else {
-            if (cls && cls.entryIds.includes(n.id)) canAlloc = true;
+            if (cls?.entryIds.includes(n.id) || canAllocateRemotely(n)) canAlloc = true;
             else {
               for (const nbId of neighbors.get(n.id).keys()) {
                 if (state.allocated.get(nbId) === 'connected') { canAlloc = true; break; }
@@ -982,7 +1043,7 @@
         }
 
         // Draw Node Icon + Frame
-        if (detailed && sprites.ready) {
+        if (showFrame && sprites.ready) {
           const iconImg = isAlloc ? sprites.active : sprites.disabled;
           const iconRect = getIconRect(n, isAlloc);
           const frameKey = getFrameKey(n, isAlloc, canAlloc);
@@ -1232,7 +1293,7 @@
     const ascBaseId = getActiveAscBaseId();
     const checkList = (list) => {
       for (const n of list) {
-        if (n.k === 'class_start' || n.k === 'asc_start') continue;
+        if (n.k === 'class_start' || n.k === 'asc_start' || !isNodeUnlocked(n)) continue;
         const hitR = Math.max(nodeWorldRadius(n) * 1.25, 11 / camera.scale);
         const dx = n.x - wx, dy = n.y - wy;
         if (Math.abs(dx) > hitR || Math.abs(dy) > hitR) continue;
@@ -1247,10 +1308,13 @@
 
   // Tooltip
   const tooltipEl = document.getElementById('node-tooltip');
+  let hoverX = 0, hoverY = 0;
   function hideTooltip() { tooltipEl.hidden = true; }
 
   function showTooltip(rawNode, sx, sy) {
-    if (!rawNode || state.selectedPopoverId) { hideTooltip(); return; }
+    if (!isNodeUnlocked(rawNode) || state.selectedPopoverId) { hideTooltip(); return; }
+    hoverX = sx;
+    hoverY = sy;
     const n = resolveNode(rawNode);
     const { primary, secondary } = nodeDisplayNames(n);
     const ttTitle = document.getElementById('tt-title');
@@ -1310,7 +1374,14 @@
       chip.innerHTML = `<span class="dot-marker ${sn.k === 'keystone' ? 'keystone' : ''}" style="--c:${src.color}"></span>${esc(nodeShortName(sn))} · ${esc(modeLabel(src.mode))}`;
       srcEl.appendChild(chip);
     }
-    srcEl.hidden = cov.length === 0;
+    for (const id of n.kir || []) {
+      if (!entwinedKeystones.has(id) || n.k === 'keystone') continue;
+      const chip = document.createElement('span');
+      chip.className = 'tt-src-chip';
+      chip.textContent = nodeShortName(nodesById.get(ENTWINED_REALITIES)) + ' · ' + nodeShortName(nodesById.get(id));
+      srcEl.appendChild(chip);
+    }
+    srcEl.hidden = !srcEl.childElementCount;
 
     // Footer hint
     const plan = hoverPlan || planAllocation(n.id);
@@ -1504,11 +1575,33 @@
   }
 
   // Sidebar & HUD UI Sync
+  function renderOracleStatus() {
+    const bar = document.getElementById('oracle-status');
+    bar.hidden = getAsc()?.id !== ORACLE;
+    if (bar.hidden) return;
+    for (const [elementId, nodeId] of [['oracle-path', UNSEEN_PATH], ['oracle-reality', ENTWINED_REALITIES]]) {
+      const el = document.getElementById(elementId);
+      const name = nodeShortName(nodesById.get(nodeId));
+      const unlocked = state.allocated.has(nodeId);
+      const status = state.lang === 'en' ? (unlocked ? 'Unlocked' : 'Locked') : (unlocked ? '已解锁' : '未解锁');
+      el.classList.toggle('unlocked', unlocked);
+      el.textContent = (unlocked ? '✓ ' : '○ ') + name;
+      el.title = name + ' · ' + status;
+      el.setAttribute('aria-label', el.title);
+    }
+    const jump = document.getElementById('oracle-jump');
+    jump.hidden = state.allocated.has(UNSEEN_PATH) && state.allocated.has(ENTWINED_REALITIES);
+    jump.textContent = state.lang === 'en' ? '↗' : '升华树 ↗';
+    jump.title = state.lang === 'en' ? 'Go to Ascendancy Tree' : '前往升华树';
+    jump.setAttribute('aria-label', jump.title);
+  }
+
   function updateMetrics() {
-    let mainPts = 0, ascPts = 0;
+    let mainPts = 0, ascPts = 0, maxPts = 123;
     for (const [id, kind] of state.allocated.entries()) {
       const n = nodesById.get(id);
       if (!n) continue;
+      maxPts += n.gPts || 0;
       if (kind === 'asc') { if (!n.free) ascPts++; }
       else mainPts++;
     }
@@ -1518,6 +1611,8 @@
       else jewelCnt++;
     }
     document.getElementById('m-pts').textContent = mainPts;
+    document.getElementById('m-pts-max').textContent = maxPts;
+    document.getElementById('passive-metric').classList.toggle('over-budget', mainPts > maxPts);
     document.getElementById('m-asc-pts').textContent = ascPts;
     document.getElementById('m-jewels').textContent = jewelCnt;
     document.getElementById('m-fn').textContent = fnCnt;
@@ -1528,6 +1623,7 @@
   }
 
   function renderSidebar() {
+    renderOracleStatus();
     // Tab 1: Active Jewels & Overlapping Notables
     const activeList = document.getElementById('active-list');
     const emptyJ = document.getElementById('empty-jewels');
@@ -1701,7 +1797,7 @@
       opt.textContent = state.lang === 'en' ? a.nameEn : a.nameZh;
       aSel.appendChild(opt);
     }
-    if ((cls.ascendancies || []).some((a) => a.id === state.ascId)) aSel.value = state.ascId;
+    if (!state.ascId || (cls.ascendancies || []).some((a) => a.id === state.ascId)) aSel.value = state.ascId;
     else { state.ascId = cls.ascendancies?.[0]?.id || ''; aSel.value = state.ascId; }
     updateJumpAscBtn();
   }
@@ -1730,11 +1826,13 @@
     renderSidebar();
     renderSavedBuildsList();
     if (state.selectedPopoverId) renderPopover();
+    if (state.hoveredId && !tooltipEl.hidden) showTooltip(nodesById.get(state.hoveredId), hoverX, hoverY);
     requestDraw();
   }
 
   // Bilingual Search
-  function runSearch(query) {
+  function runSearch(query, keepCursor = false) {
+    const current = keepCursor ? state.searchMatches[state.searchCursor] : null;
     state.searchQuery = query.trim().toLowerCase();
     state.searchMatches = [];
     state.searchCursor = -1;
@@ -1747,7 +1845,7 @@
       const ascBaseId = getActiveAscBaseId();
       const searchIn = (list) => {
         for (const raw of list) {
-          if (raw.k === 'class_start') continue;
+          if (raw.k === 'class_start' || !isNodeUnlocked(raw)) continue;
           const n = resolveNode(raw);
           const hay = [n.code || '', n.nEn || '', n.nZh || '', ...(n.sEn || []), ...(n.sZh || [])].join(' ').toLowerCase();
           if (terms.every((w) => hay.includes(w))) state.searchMatches.push(n.id);
@@ -1757,7 +1855,7 @@
       if (ascBaseId) searchIn(ascNodesByAsc.get(ascBaseId) || []);
       cntEl.textContent = String(state.searchMatches.length);
       cntEl.hidden = false;
-      if (state.searchMatches.length > 0) state.searchCursor = 0;
+      if (state.searchMatches.length > 0) state.searchCursor = Math.max(0, state.searchMatches.indexOf(current));
     } else {
       cntEl.hidden = true;
     }
@@ -1786,7 +1884,7 @@
       c: state.classId,
       a: state.ascId,
       n: [...state.allocated.keys()],
-      r: [...state.remoteOrigins],
+      r: [...state.allocated].filter(([, kind]) => kind === 'remote').map(([id]) => id),
       at: Object.fromEntries(state.attrChoice),
       j: [...state.activeJewels.values()].map((x) => [x.nodeId, x.mode, x.color, x.visible ? 1 : 0]),
       b: state.flags.baryanic ? 1 : 0,
@@ -1812,20 +1910,16 @@
         state.activeJewels.set(nid, { nodeId: nid, mode, color: color || PALETTE[0], visible: vis !== 0 });
       }
     }
-    recomputeCoverage();
-
     state.allocated.clear();
-    state.remoteOrigins.clear();
     state.attrChoice.clear();
-    for (const rid of obj.r || []) state.remoteOrigins.add(rid);
     for (const nid of obj.n || []) {
       const node = nodesById.get(nid);
       if (!node) continue;
-      state.allocated.set(nid, node.asc ? 'asc' : state.remoteOrigins.has(nid) ? 'remote' : 'connected');
+      state.allocated.set(nid, node.asc ? 'asc' : 'connected');
     }
     for (const [nid, ac] of Object.entries(obj.at || {})) state.attrChoice.set(nid, ac);
-    reconcileAllocation();
     populateClassAndAscSelects();
+    reconcileAllocation();
     onStateChanged(false);
     return true;
   }
@@ -1852,12 +1946,10 @@
     const nameInput = document.getElementById('build-name');
     nameInput.value = state.buildName;
     state.allocated.clear();
-    state.remoteOrigins.clear();
     state.attrChoice.clear();
     state.activeJewels.clear();
     state.flags.baryanic = false;
     document.getElementById('flag-baryanic').checked = false;
-    recomputeCoverage();
     reconcileAllocation();
     setDirty(false);
     onStateChanged(false);
@@ -2093,7 +2185,6 @@
     const cls = getClass();
     state.ascId = cls.ascendancies?.[0]?.id || '';
     state.allocated.clear();
-    state.remoteOrigins.clear();
     state.attrChoice.clear();
     populateClassAndAscSelects();
     reconcileAllocation();
@@ -2114,6 +2205,7 @@
     if (state.viewingAsc) fitMainTree(true);
     else focusAscendancy();
   });
+  document.getElementById('oracle-jump').addEventListener('click', focusAscendancy);
 
   const searchInput = document.getElementById('search-input');
   searchInput.addEventListener('input', () => runSearch(searchInput.value));
@@ -2131,14 +2223,12 @@
   document.getElementById('flag-smalls').addEventListener('change', (e) => { state.flags.smalls = e.target.checked; requestDraw(); });
   document.getElementById('flag-baryanic').addEventListener('change', (e) => {
     state.flags.baryanic = e.target.checked;
-    recomputeCoverage();
     reconcileAllocation();
     onStateChanged();
   });
 
   document.getElementById('btn-clear-alloc').addEventListener('click', () => {
     state.allocated.clear();
-    state.remoteOrigins.clear();
     state.attrChoice.clear();
     reconcileAllocation();
     onStateChanged();
@@ -2147,7 +2237,6 @@
   document.getElementById('btn-clear-jewels').addEventListener('click', () => {
     state.activeJewels.clear();
     closePopover();
-    recomputeCoverage();
     reconcileAllocation();
     onStateChanged();
   });

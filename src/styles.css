@@ -123,6 +123,10 @@ body.sidebar-collapsed .map-hud {
 }
 .metrics .gold-metric, .metrics .gold-metric b { color: var(--gold); }
 .metrics .cyan-metric, .metrics .cyan-metric b { color: var(--cyan); }
+.metrics #m-pts-max { font-weight: 400; }
+.metrics #passive-metric.over-budget,
+.metrics #passive-metric.over-budget b { color: var(--danger); }
+.metrics #passive-metric.over-budget #m-pts { text-decoration: underline; }
 
 /* Segmented language switcher */
 .seg {
@@ -373,6 +377,7 @@ body.sidebar-collapsed .map-hud {
   flex-direction: column;
 }
 .map-sidebar.collapsed { width: auto; }
+.map-sidebar.collapsed .oracle-status,
 .map-sidebar.collapsed .sidebar-tabs,
 .map-sidebar.collapsed .sidebar-body { display: none; }
 
@@ -400,6 +405,44 @@ body.sidebar-collapsed .map-hud {
   font-size: 14px;
 }
 .icon-btn:hover { background: #ffffff12; color: var(--ink); }
+
+.oracle-status,
+.oracle-status-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.oracle-status {
+  flex-shrink: 0;
+  padding: 0 9px 6px 12px;
+  font-size: 12px;
+}
+.oracle-status-item {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.oracle-status-item.unlocked {
+  color: var(--dex);
+}
+.btn.oracle-jump {
+  max-width: 100%;
+  min-width: 26px;
+  padding-inline: 4px;
+  min-height: 26px;
+  height: auto;
+  margin-inline-start: auto;
+  color: var(--cyan);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.oracle-jump:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
 
 .sidebar-tabs {
   display: grid;
