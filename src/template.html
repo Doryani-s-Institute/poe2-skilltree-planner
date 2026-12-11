@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>PoE2 1.0 双语天赋树模拟器 · 含珠宝范围模拟</title>
+  <link rel="icon" href="data:,">
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <canvas id="tree-canvas" aria-label="PoE2 1.0 双语天赋树与珠宝范围模拟器"></canvas>
+
+  <!-- Top HUD -->
+  <header class="surface map-hud" id="map-hud">
+    <div class="hud-row">
+      <div class="brand">
+        <h1 id="app-title">PoE2 1.0 天赋模拟器</h1>
+        <span class="ver-badge">1.0.0 Official</span>
+      </div>
+
+      <div class="seg" id="lang-seg" role="group" aria-label="语言切换">
+        <button type="button" data-lang="zh" class="active" title="快捷键 1">中文</button>
+        <button type="button" data-lang="en" title="快捷键 2">EN</button>
+      </div>
+
+      <div class="metrics">
+        <span class="gold-metric"><span data-i18n="pts">天赋</span> <b id="m-pts">0</b>/123</span>
+        <span class="gold-metric"><span data-i18n="ascPts">升华</span> <b id="m-asc-pts">0</b>/8</span>
+        <span class="cyan-metric"><span data-i18n="jewels">珠宝</span> <b id="m-jewels">0</b></span>
+        <span><span data-i18n="fromNothing">从无到有</span> <b id="m-fn">0</b></span>
+        <span><span data-i18n="covered">覆盖核心</span> <b id="m-cov">0</b></span>
+        <span><span data-i18n="overlaps">重叠</span> <b id="m-ov">0</b></span>
+      </div>
+    </div>
+
+    <div class="hud-row">
+      <select id="class-select" class="ctrl-select" aria-label="职业"></select>
+      <select id="asc-select" class="ctrl-select" aria-label="升华"></select>
+      <button type="button" id="btn-jump-asc" class="btn btn-gold" title="快捷键 A">前往升华树</button>
+
+      <div class="search-wrap">
+        <input id="search-input" class="search-input" type="text" placeholder="中/英搜索天赋或词缀 (/)" autocomplete="off">
+        <span id="search-count" class="search-count" hidden></span>
+        <button type="button" id="search-clear" class="search-clear" title="清除搜索" hidden>×</button>
+      </div>
+
+      <span class="hud-divider"></span>
+
+      <label class="check-pill"><input type="checkbox" id="flag-sockets"><span data-i18n="showSockets">孔位</span></label>
+      <label class="check-pill"><input type="checkbox" id="flag-keystones"><span data-i18n="showKeystones">基石</span></label>
+      <label class="check-pill"><input type="checkbox" id="flag-smalls"><span data-i18n="showSmalls">高亮小点</span></label>
+      <span class="baryanic-wrap">
+        <label class="check-pill"><input type="checkbox" id="flag-baryanic"><span data-i18n="baryanic">巴雅地脉 +40%</span></label>
+        <div class="baryanic-tip" id="baryanic-tip">
+          1.0 官方补丁所有范围珠宝半径统一降低 30%（小 700 / 中 805 / 大 910 / 超大 1050，世界坐标 ×1.2）。瓦拉什塔门徒「巴雅地脉」使非传奇失落时空珠宝半径 +40%，开启后为 980 / 1127 / 1274 / 1470；不影响受控蜕变环形与从无到有。
+        </div>
+      </span>
+
+      <span class="hud-divider"></span>
+
+      <button type="button" id="btn-clear-alloc" class="btn" disabled data-i18n="clearAlloc">清空加点</button>
+      <button type="button" id="btn-clear-jewels" class="btn" disabled data-i18n="clearJewels">清空珠宝</button>
+    </div>
+  </header>
+
+  <!-- Left Panel: Builds & Share -->
+  <aside class="surface left-panel" id="left-panel" aria-label="方案与分享">
+    <div class="sidebar-header">
+      <h2 id="left-panel-title" data-i18n="leftPanelTitle">方案与分享</h2>
+      <button type="button" id="btn-toggle-left" class="icon-btn" title="折叠/展开左侧方案面板">«</button>
+    </div>
+    <div class="build-bar">
+      <input id="build-name" class="build-name-input" type="text" value="新构筑 1" placeholder="构筑名称" aria-label="构筑名称">
+      <button type="button" id="btn-new-build" class="btn btn-outline" data-i18n="newBuild" title="新建空白构筑">新建</button>
+      <button type="button" id="btn-save-build" class="btn btn-cyan" title="保存当前加点与珠宝配置 (Ctrl+S)"><span id="unsaved-dot" class="unsaved-dot" hidden></span><span data-i18n="saveBuild">保存</span></button>
+    </div>
+    <div class="sidebar-body">
+      <div class="section-hd">
+        <span data-i18n="savedBuilds">已保存方案</span>
+        <span id="saved-count" class="mono">0</span>
+      </div>
+      <p id="empty-saved" class="empty-state" data-i18n="emptySaved">点击上方「保存」即可本地保存当前职业、升华、加点与珠宝模拟，可随时新建和切换多个方案。</p>
+      <ul id="saved-builds-list"></ul>
+
+      <div class="section-hd">
+        <span data-i18n="shareSection">构筑代码 / 文件导出</span>
+      </div>
+      <div class="share-box">
+        <label for="share-code" style="font-size:12px;color:var(--muted);" data-i18n="shareLabel">构筑代码（含职业、升华、加点、属性选择与珠宝模拟）：</label>
+        <textarea id="share-code" spellcheck="false" placeholder="点击「导出代码」生成，或粘贴构筑代码后点击「导入」"></textarea>
+        <div class="share-actions">
+          <button type="button" id="btn-export" class="btn btn-cyan" data-i18n="exportCode">导出并复制</button>
+          <button type="button" id="btn-import" class="btn btn-outline" data-i18n="importCode">导入代码</button>
+          <button type="button" id="btn-copy-url" class="btn btn-outline" data-i18n="copyUrl">复制链接</button>
+          <button type="button" id="btn-download-json" class="btn btn-outline" data-i18n="downloadJson">导出文件</button>
+          <button type="button" id="btn-upload-json" class="btn btn-outline" data-i18n="uploadJson">导入文件</button>
+          <input type="file" id="file-import-input" accept=".json,application/json" hidden>
+        </div>
+        <div id="share-msg" class="share-msg"></div>
+      </div>
+
+      <details class="shortcut-details">
+        <summary data-i18n="shortcutTitle">快捷键与操作说明 ▾</summary>
+        <div class="shortcut-list">
+          <div><kbd>Ctrl+S</kbd> 快速保存当前加点方案</div>
+          <div><kbd>左键</kbd> 分配/取消天赋；点击孔位或基石打开珠宝配置</div>
+          <div><kbd>Shift+左键</kbd> 或 <kbd>右键</kbd> 直接分配/取消孔位或基石</div>
+          <div><kbd>右键</kbd> 已点「+5属性点」快速切换 力/敏/智</div>
+          <div><kbd>滚轮</kbd> 缩放 · <kbd>拖拽</kbd> 平移 · <kbd>双击空白</kbd> 适应全图</div>
+          <div><kbd>1</kbd> 中文 · <kbd>2</kbd> EN · <kbd>A</kbd> 升华树 · <kbd>/</kbd> 搜索 · <kbd>Esc</kbd> 关闭浮层</div>
+        </div>
+      </details>
+    </div>
+  </aside>
+
+  <span id="save-toast" class="save-toast" hidden></span>
+
+  <!-- Right Sidebar -->
+  <aside class="surface map-sidebar" id="map-sidebar" aria-label="侧边栏">
+    <div class="sidebar-header">
+      <h2 id="sidebar-title">珠宝与属性</h2>
+      <button type="button" id="btn-toggle-sidebar" class="icon-btn" title="折叠/展开面板">»</button>
+    </div>
+    <div class="sidebar-tabs" role="tablist">
+      <button type="button" class="active" data-tab="jewels" data-i18n="tabJewels">珠宝模拟</button>
+      <button type="button" data-tab="stats" data-i18n="tabStats">属性汇总</button>
+    </div>
+    <div class="sidebar-body">
+      <!-- Tab 1: Jewels & Overlaps -->
+      <div class="tab-pane" id="pane-jewels">
+        <div class="section-hd">
+          <span data-i18n="activeList">已激活范围</span>
+          <span id="active-count" class="mono">0</span>
+        </div>
+        <p id="empty-jewels" class="empty-state" data-i18n="emptyJewels">点击任意珠宝孔（青环）配置失落时空/受控蜕变范围，或点击任意基石（金菱）开启「从无到有」。</p>
+        <ul id="active-list"></ul>
+
+        <div id="overlap-block" hidden>
+          <div class="section-hd">
+            <span data-i18n="overlapList">重叠核心天赋</span>
+            <span id="overlap-count" class="mono">0</span>
+          </div>
+          <ul id="overlap-list"></ul>
+        </div>
+      </div>
+
+      <!-- Tab 2: Character Stats & Allocated Keystones/Notables -->
+      <div class="tab-pane" id="pane-stats" hidden>
+        <div class="attr-grid">
+          <div class="attr-box str">
+            <div class="attr-lbl" data-i18n="str">力量</div>
+            <div class="attr-val" id="stat-str">0</div>
+          </div>
+          <div class="attr-box dex">
+            <div class="attr-lbl" data-i18n="dex">敏捷</div>
+            <div class="attr-val" id="stat-dex">0</div>
+          </div>
+          <div class="attr-box int">
+            <div class="attr-lbl" data-i18n="int">智慧</div>
+            <div class="attr-val" id="stat-int">0</div>
+          </div>
+        </div>
+
+        <div class="section-hd">
+          <span data-i18n="allocKeystones">已点基石 & 核心</span>
+          <span id="alloc-notable-count" class="mono">0</span>
+        </div>
+        <p id="empty-alloc" class="empty-state" data-i18n="emptyAlloc">点击任意天赋节点自动沿最短路径分配；再次点击取消并级联回退。</p>
+        <ul id="alloc-notables-list"></ul>
+
+        <div id="stat-rollup-block" hidden>
+          <div class="section-hd">
+            <span data-i18n="statSummary">已分配词缀汇总</span>
+            <span id="stat-line-count" class="mono">0</span>
+          </div>
+          <ul id="stat-summary-list" class="stat-summary-list"></ul>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Zoom Bar -->
+  <div class="surface map-zoom" id="map-zoom" role="group" aria-label="缩放控制">
+    <button type="button" id="zoom-out" class="icon-btn" title="缩小">−</button>
+    <output id="zoom-level" class="mono">100%</output>
+    <button type="button" id="zoom-in" class="icon-btn" title="放大">+</button>
+    <button type="button" id="zoom-fit" class="btn" data-i18n="fitView">适应全图</button>
+  </div>
+
+  <!-- Anchored Node Popover -->
+  <section id="node-popover" class="surface node-popover" role="dialog" hidden>
+    <div class="popover-header">
+      <h2 id="pop-title"></h2>
+      <button type="button" id="pop-remove" class="btn btn-danger" hidden>移除</button>
+      <button type="button" id="pop-close" class="icon-btn" title="关闭 (Esc)">×</button>
+    </div>
+    <div id="pop-body" class="popover-body"></div>
+    <div class="popover-footer">
+      <span id="pop-coverage"></span>
+      <button type="button" id="pop-alloc-btn" class="btn btn-gold"></button>
+    </div>
+  </section>
+
+  <!-- Hover Tooltip -->
+  <div id="node-tooltip" role="tooltip" hidden>
+    <div class="tt-head">
+      <div id="tt-title" class="tt-title"></div>
+      <span id="tt-kind" class="tt-kind"></span>
+    </div>
+    <div id="tt-sub-name" class="tt-sub-name" hidden></div>
+    <div id="tt-stats" class="tt-stats" hidden></div>
+    <div id="tt-flavour" class="tt-flavour" hidden></div>
+    <div id="tt-sources" class="tt-sources" hidden></div>
+    <div id="tt-foot" class="tt-foot"></div>
+  </div>
+
+  <div id="map-status">正在加载 PoE2 1.0.0 天赋树…</div>
+
+  <script>/*__INLINE_DATA__*/</script>
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>

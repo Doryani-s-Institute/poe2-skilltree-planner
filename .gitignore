@@ -1,0 +1,6 @@
+upstream/
+generated/
+dist/
+node_modules/
+*.log
+verify-*.png

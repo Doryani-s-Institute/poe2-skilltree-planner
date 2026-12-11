@@ -1,0 +1,12 @@
+{
+  "name": "poe2-skilltree-planner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PoE2 1.0.0 Bilingual Passive Skill Tree Planner & Jewel Radius Simulator",
+  "scripts": {
+    "build:data": "node scripts/build-data.mjs",
+    "build:html": "node scripts/export-standalone.mjs",
+    "build": "node scripts/build-data.mjs && node scripts/export-standalone.mjs"
+  }
+}

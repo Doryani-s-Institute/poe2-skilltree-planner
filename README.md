@@ -12,6 +12,18 @@ A standalone, bilingual (简体中文 / English) Path of Exile 2 **1.0.0** passi
 - **1.0 Jewel & From Nothing Simulation**: Calibrated to 1.0 `-30%` radii (`×1.2` world scale), **Baryanic Leylines (+40%)** toggle, all 8 **Controlled Metamorphosis** ring tiers, **From Nothing** keystone circles, multi-color overlap badges, and remote allocation.
 - **Builds & Sharing**: Dedicated left panel for creating, saving, switching, duplicating, and deleting builds locally, plus build code, URL hash, and JSON file export/import.
 
+## Local Rebuild
+
+1. Clone official upstream tree data into `./upstream`:
+   ```bash
+   git clone --depth 1 https://github.com/grindinggear/poe2-skilltree-export.git upstream
+   ```
+2. Build `generated/tree-data.json` and bundle standalone `index.html`:
+   ```bash
+   npm run build
+   ```
+   Optional environment variables for external Chinese dictionaries: `POE2_05_CN_TREE`, `POE2_05_EN_TREE`, `POE2_ZH_DICT_DIR`.
+
 ## Credits
 
 Passive skill tree data and art assets from [grindinggear/poe2-skilltree-export](https://github.com/grindinggear/poe2-skilltree-export) (Grinding Gear Games).
