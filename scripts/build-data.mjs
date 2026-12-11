@@ -263,12 +263,22 @@ function registerPair(enRaw, zhRaw, isName = false) {
   }
 }
 
-// Priority 0: Verified 1.0 Ascendancy Chinese translations
+// Priority 0: Verified 1.0 Ascendancy & Main-Tree Chinese translations
 const ascZhPath = path.join(DATA_DIR, 'asc-zh-translations.json');
 if (fs.existsSync(ascZhPath)) {
   const ascZh = JSON.parse(fs.readFileSync(ascZhPath, 'utf8'));
   for (const [en, zh] of Object.entries(ascZh.names || {})) registerPair(en, zh, true);
   for (const [en, zh] of Object.entries(ascZh.stats || {})) registerPair(en, zh, false);
+}
+const mainNamesPath = path.join(DATA_DIR, 'main-zh-names.json');
+if (fs.existsSync(mainNamesPath)) {
+  const mainNames = JSON.parse(fs.readFileSync(mainNamesPath, 'utf8'));
+  for (const [en, zh] of Object.entries(mainNames)) registerPair(en, zh, true);
+}
+const mainStatsPath = path.join(DATA_DIR, 'main-zh-stats.json');
+if (fs.existsSync(mainStatsPath)) {
+  const mainStats = JSON.parse(fs.readFileSync(mainStatsPath, 'utf8'));
+  for (const [en, zh] of Object.entries(mainStats)) registerPair(en, zh, false);
 }
 
 // Priority 1: Explicit 1.0 glossary (official PN names & high-freq 1.0 templates)
