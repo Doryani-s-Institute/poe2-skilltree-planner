@@ -28,6 +28,7 @@
         <button type="button" data-mode="shared" aria-keyshortcuts="Q"><span data-i18n="modeShared">通用</span> <kbd>Q</kbd></button>
         <button type="button" data-mode="w1" aria-keyshortcuts="W"><span data-i18n="modeW1">武器组 1</span> <kbd>W</kbd></button>
         <button type="button" data-mode="w2" aria-keyshortcuts="E"><span data-i18n="modeW2">武器组 2</span> <kbd>E</kbd></button>
+        <button type="button" data-mode="w3" aria-keyshortcuts="R" data-requires-w3 hidden><span data-i18n="modeW3">武器组 3</span> <kbd>R</kbd></button>
       </div>
 
       <div class="metrics">
@@ -36,6 +37,8 @@
           <span id="metric-w1" class="weapon-metric"><span data-i18n="metricW1">武器1</span> <b id="m-w1">0</b>/<b id="m-w1-max">24</b></span>
           <span class="weapon-metric-separator" aria-hidden="true">·</span>
           <span id="metric-w2" class="weapon-metric"><span data-i18n="metricW2">武器2</span> <b id="m-w2">0</b>/<b id="m-w2-max">24</b></span>
+          <span class="weapon-metric-separator" aria-hidden="true" data-requires-w3 hidden>·</span>
+          <span id="metric-w3" class="weapon-metric" data-requires-w3 hidden><span data-i18n="metricW3">武器3</span> <b id="m-w3">0</b>/<b id="m-w3-max">30</b></span>
         </div>
         <span class="gold-metric"><span data-i18n="ascPts">升华</span> <b id="m-asc-pts">0</b>/8</span>
         <span class="cyan-metric"><span data-i18n="jewels">珠宝</span> <b id="m-jewels">0</b></span>
@@ -120,7 +123,7 @@
           <div><kbd>右键</kbd> 已点「+5属性点」快速切换 力/敏/智</div>
           <div><kbd>滚轮</kbd> 缩放 · <kbd>拖拽</kbd> 平移 · <kbd>双击空白</kbd> 适应全图</div>
           <div><kbd>1</kbd> 中文 · <kbd>2</kbd> EN · <kbd>A</kbd> 升华树 · <kbd>/</kbd> 搜索 · <kbd>Esc</kbd> 关闭浮层</div>
-          <div><kbd>Q</kbd> <span data-i18n="modeShared">通用</span> · <kbd>W</kbd> <span data-i18n="modeW1">武器组 1</span> · <kbd>E</kbd> <span data-i18n="modeW2">武器组 2</span></div>
+          <div><kbd>Q</kbd> <span data-i18n="modeShared">通用</span> · <kbd>W</kbd> <span data-i18n="modeW1">武器组 1</span> · <kbd>E</kbd> <span data-i18n="modeW2">武器组 2</span><span data-requires-w3 hidden> · <kbd>R</kbd> <span data-i18n="modeW3">武器组 3</span></span></div>
         </div>
       </details>
     </div>
@@ -169,6 +172,7 @@
         <div class="seg weapon-seg" id="stats-mode" role="group" aria-label="属性汇总武器组">
           <button type="button" data-stats-set="w1" data-i18n="modeW1">武器组 1</button>
           <button type="button" data-stats-set="w2" data-i18n="modeW2">武器组 2</button>
+          <button type="button" data-stats-set="w3" data-i18n="modeW3" data-requires-w3 hidden>武器组 3</button>
         </div>
         <div class="attr-grid">
           <div class="attr-box str">

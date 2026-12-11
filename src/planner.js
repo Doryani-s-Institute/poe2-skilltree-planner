@@ -12,11 +12,12 @@
   const ENTWINED_REALITIES = '32905';
   const ENTWINED_RADIUS = 805 * JEWEL_WORLD_MULT;
   const ENTWINED_COLOR = '#dce5f2';
+  const MANIFOLD_MASTER = '50042';
 
   const GOLD = '#f2c14e';
   const ALLOC_GOLD = '#e9be5f';
-  const WEAPON_SETS = ['w1', 'w2'];
-  const MODE_COLORS = { shared: ALLOC_GOLD, w1: '#e05a47', w2: '#49c983' };
+  const WEAPON_SETS = ['w1', 'w2', 'w3'];
+  const MODE_COLORS = { shared: ALLOC_GOLD, w1: '#e05a47', w2: '#49c983', w3: '#5ba4f5' };
   const CYAN = '#58d5e8';
   const PALETTE = ['#8ce06c', '#52d3f2', '#f07aa6', '#b68cff', '#f59d56', '#4ce0b3'];
   const COLOR_NAMES_ZH = ['翠绿', '天青', '玫红', '紫罗兰', '琥珀橙', '薄荷青'];
@@ -46,7 +47,8 @@
       title: 'PoE2 1.0 天赋模拟器',
       pts: '天赋', ascPts: '升华', jewels: '珠宝', fromNothing: '从无到有',
       covered: '覆盖核心', overlaps: '重叠',
-      modeShared: '通用', modeW1: '武器组 1', modeW2: '武器组 2', metricW1: '武器1', metricW2: '武器2',
+      modeShared: '通用', modeW1: '武器组 1', modeW2: '武器组 2', modeW3: '武器组 3',
+      metricW1: '武器1', metricW2: '武器2', metricW3: '武器3',
       sharedOnly: '仅支持通用天赋点',
       showSockets: '孔位', showKeystones: '基石天赋', showSmalls: '高亮小点', baryanic: '巴雅地脉 +40%',
       clearAlloc: '清空加点', clearJewels: '清空珠宝', fitView: '适应全图',
@@ -72,7 +74,8 @@
     en: {
       title: 'PoE2 1.0 Tree Planner',
       pts: 'Passives', ascPts: 'Asc', jewels: 'Jewels', fromNothing: 'From Nothing',
-      modeShared: 'Shared', modeW1: 'Set I', modeW2: 'Set II', metricW1: 'Set I', metricW2: 'Set II',
+      modeShared: 'Shared', modeW1: 'Set I', modeW2: 'Set II', modeW3: 'Set III',
+      metricW1: 'Set I', metricW2: 'Set II', metricW3: 'Set III',
       sharedOnly: 'Shared passive points only',
       covered: 'Covered', overlaps: 'Overlaps',
       showSockets: 'Sockets', showKeystones: 'Keystones', showSmalls: 'Smalls', baryanic: 'Baryanic +40%',
@@ -105,7 +108,7 @@
     ascId: 'Shadow1',
     viewingAsc: false,
     allocated: new Map(), // Shared passives and ascendancy nodes
-    weaponSets: { w1: new Map(), w2: new Map() }, // id -> 'connected' | 'remote'
+    weaponSets: { w1: new Map(), w2: new Map(), w3: new Map() }, // id -> 'connected' | 'remote'
     mode: 'shared',
     statsSet: 'w1',
     attrChoice: new Map(), // id -> 'str' | 'dex' | 'int'
@@ -347,10 +350,19 @@
     return mode === 'shared' ? state.allocated : state.weaponSets[mode];
   }
 
+  function hasWeaponSet3() {
+    return state.ascId === 'Duelist1' && state.allocated.has(MANIFOLD_MASTER);
+  }
+
+  function isDimmedSet(mode) {
+    return mode && mode !== 'shared' && state.mode !== 'shared' && mode !== state.mode;
+  }
+
   function ownerOf(id) {
     if (state.allocated.has(id)) return 'shared';
-    if (state.weaponSets.w1.has(id)) return 'w1';
-    if (state.weaponSets.w2.has(id)) return 'w2';
+    for (const mode of WEAPON_SETS) {
+      if (state.weaponSets[mode].has(id)) return mode;
+    }
     return null;
   }
 
@@ -384,7 +396,7 @@
   function reconcileAllocation() {
     mainRouteCache.clear();
     ascRouteCache = null;
-    // Resolve the ascendancy first, so a disconnected 5571 cannot open the main tree.
+    // Only connected ascendancy passives may unlock tree nodes or weapon sets.
     const asc = getAsc();
     const ascConnected = new Set();
     if (asc && asc.startNodeId) {
@@ -407,6 +419,13 @@
       if (!n || n.k === 'asc_start' || (n.asc && !ascConnected.has(id))) state.allocated.delete(id);
       else if (n.asc) state.allocated.set(id, 'asc');
     }
+
+    if (!hasWeaponSet3()) {
+      state.weaponSets.w3.clear();
+      if (state.mode === 'w3') state.mode = 'shared';
+      if (state.statsSet === 'w3') state.statsSet = 'w1';
+    }
+    syncModeButtons();
 
     recomputeCoverage();
     entwinedKeystones.clear();
@@ -476,6 +495,15 @@
         if (reached.has(id)) points.set(id, 'connected');
         else if (canAllocateRemotely(nodesById.get(id))) points.set(id, 'remote');
         else points.delete(id);
+      }
+      // Older saves may contain over-budget Set I/II plans. Set III has always had a limit.
+      if (mode === 'w3' && points.size) {
+        const { weaponMax } = pointTotals();
+        if (points.size > weaponMax) {
+          // Keep connected parents before children, then independently valid remote points.
+          const remoteIds = [...points.keys()].filter(id => !reached.has(id));
+          for (const id of frontier.concat(remoteIds).slice(weaponMax)) points.delete(id);
+        }
       }
     }
     for (const id of state.attrChoice.keys()) {
@@ -605,7 +633,14 @@
     if (!mainRouteCache.has(key)) mainRouteCache.set(key, buildMainRoutes(mode, promoteFrom));
     const routes = mainRouteCache.get(key);
     const r = routes.get(id);
-    if (!promoteFrom && r?.cost !== 1 && canAllocateRemotely(node)) {
+    const remote = !promoteFrom && r?.cost !== 1 && canAllocateRemotely(node);
+    if (mode !== 'shared' && hasWeaponSet3() && (remote || r)) {
+      const { weaponMax } = pointTotals();
+      if (allocations(mode).size + (remote ? 1 : r.cost) > weaponMax) {
+        return { kind: 'weaponLimit', weaponMax };
+      }
+    }
+    if (remote) {
       return { kind: 'remote', cost: 1, path: [id], isAsc: false };
     }
     if (!r) return { kind: 'unreachable', cost: 0, isAsc: false };
@@ -975,7 +1010,7 @@
     }
 
     // 3b. Entry lines from active class start to entryIds
-    const activeEdges = { shared: new Path2D(), w1: new Path2D(), w2: new Path2D() };
+    const activeEdges = { shared: new Path2D(), w1: new Path2D(), w2: new Path2D(), w3: new Path2D() };
     if (cls) {
       ctx.beginPath();
       for (const eid of cls.entryIds) {
@@ -1016,8 +1051,9 @@
     };
     drawAllocEdges(mainEdges);
     drawAllocEdges(ascEdges);
-    const isDimmedSet = (mode) => state.mode !== 'shared' && mode && mode !== 'shared' && mode !== state.mode;
-    const drawOrder = state.mode === 'w1' ? ['w2', 'shared', 'w1'] : state.mode === 'w2' ? ['w1', 'shared', 'w2'] : ['shared', 'w1', 'w2'];
+    const drawOrder = state.mode === 'shared'
+      ? ['shared', ...WEAPON_SETS]
+      : [...WEAPON_SETS.filter(isDimmedSet), 'shared', state.mode];
     for (const mode of drawOrder) {
       const dim = isDimmedSet(mode);
       ctx.lineWidth = dim ? Math.max(9, 1.1 / camera.scale) : Math.max(13, 1.55 / camera.scale);
@@ -1108,8 +1144,9 @@
     // 5. Render Nodes (Main Tree + Active Ascendancy)
     const detailed = camera.scale >= 0.028;
     const searchSet = state.searchMatches.length ? new Set(state.searchMatches) : null;
-    const renderNodeList = (list) => {
+    const renderNodeList = (list, deferSet) => {
       for (const rawNode of list) {
+        if (deferSet?.has(rawNode.id)) continue;
         if (rawNode.k === 'class_start' || !isNodeUnlocked(rawNode)) continue;
         if (!inView(rawNode.x, rawNode.y, 260)) continue;
         const n = resolveNode(rawNode);
@@ -1347,8 +1384,11 @@
       }
     };
 
-    renderNodeList(mainNodes);
+    // Paint the edited set's icons and badges last, just like its connections.
+    const editedSet = state.weaponSets[state.mode];
+    renderNodeList(mainNodes, editedSet);
     if (ascBaseId) renderNodeList(ascNodesByAsc.get(ascBaseId) || []);
+    if (editedSet?.size) renderNodeList(Array.from(editedSet.keys(), id => nodesById.get(id)));
 
     // 6. Active Class Start Anchor Emblem
     if (cls && inView(cls.startX, cls.startY, 400)) {
@@ -1481,8 +1521,11 @@
     const isJorK = n.k === 'socket' || n.k === 'keystone';
     let leftTxt = '';
     const t = I18N[state.lang];
-    const modeName = (mode) => ({ shared: t.modeShared, w1: t.modeW1, w2: t.modeW2 })[mode];
+    const modeName = (mode) => ({ shared: t.modeShared, w1: t.modeW1, w2: t.modeW2, w3: t.modeW3 })[mode];
     if (plan.kind === 'sharedOnly') leftTxt = t.sharedOnly;
+    else if (plan.kind === 'weaponLimit') leftTxt = state.lang === 'en'
+      ? `Allocation would exceed the ${plan.weaponMax}-point weapon set limit`
+      : `分配后将超过武器组 ${plan.weaponMax} 点上限`;
     else if (plan.kind === 'otherMode') {
       const name = modeName(plan.owner);
       leftTxt = state.lang === 'en' ? `Allocated to ${name} · Switch to ${name} to refund` : `已分配至${name} · 切换至${name}可取消`;
@@ -1711,19 +1754,19 @@
       if (kind === 'asc') { if (!n.free) ascPts++; }
       else sharedPts++;
     }
-    const mainPts = sharedPts + Math.max(state.weaponSets.w1.size, state.weaponSets.w2.size);
+    const mainPts = sharedPts + Math.max(...WEAPON_SETS.map(mode => allocations(mode).size));
     return { mainPts, ascPts, maxPts, weaponMax: Math.min(weaponMax, maxPts) };
   }
 
   function updateMetrics() {
     const { mainPts, ascPts, maxPts, weaponMax } = pointTotals();
-    document.getElementById('weapon-metrics').hidden = state.mode === 'shared' && !state.weaponSets.w1.size && !state.weaponSets.w2.size;
+    document.getElementById('weapon-metrics').hidden = state.mode === 'shared' && !hasWeaponSet3() && WEAPON_SETS.every(mode => !allocations(mode).size);
     for (const mode of WEAPON_SETS) {
       const count = allocations(mode).size;
       document.getElementById('m-' + mode).textContent = count;
       document.getElementById('m-' + mode + '-max').textContent = weaponMax;
       document.getElementById('metric-' + mode).classList.toggle('over', count > weaponMax);
-      document.getElementById('metric-' + mode).classList.toggle('dimmed', state.mode !== 'shared' && state.mode !== mode);
+      document.getElementById('metric-' + mode).classList.toggle('dimmed', isDimmedSet(mode));
     }
     let jewelCnt = 0, fnCnt = 0;
     for (const src of state.activeJewels.values()) {
@@ -2005,6 +2048,7 @@
       n: [...state.allocated.keys()],
       w1: [...state.weaponSets.w1.keys()],
       w2: [...state.weaponSets.w2.keys()],
+      ...(hasWeaponSet3() && { w3: [...state.weaponSets.w3.keys()] }),
       r: [...state.allocated].filter(([, kind]) => kind === 'remote').map(([id]) => id),
       at: Object.fromEntries(state.attrChoice),
       j: [...state.activeJewels.values()].map((x) => [x.nodeId, x.mode, x.color, x.visible ? 1 : 0]),
@@ -2013,11 +2057,12 @@
     };
   }
 
-  function applySnapshotObj(obj) {
+  function applySnapshotObj(obj, buildId = null) {
     if (!obj || !classesById.has(obj.c)) return false;
     if (WEAPON_SETS.some(mode => obj[mode] != null && !Array.isArray(obj[mode]))) return false;
+    state.currentBuildId = buildId;
     state.classId = obj.c;
-    state.ascId = obj.a || '';
+    state.ascId = getClass().ascendancies.some(asc => asc.id === obj.a) ? obj.a : '';
     state.flags.baryanic = !!obj.b;
     document.getElementById('flag-baryanic').checked = state.flags.baryanic;
 
@@ -2033,17 +2078,15 @@
       }
     }
     clearAllocations();
-    for (const nid of obj.n || []) {
+    for (const rawId of obj.n || []) {
+      const nid = String(rawId);
       const node = nodesById.get(nid);
       if (!node) continue;
       state.allocated.set(nid, node.asc ? 'asc' : 'connected');
     }
+    // Stage candidate points. Reconciliation validates the ascendancy before any weapon branch.
     for (const mode of WEAPON_SETS) {
-      for (const rawId of obj[mode] || []) {
-        const id = String(rawId);
-        const node = nodesById.get(id);
-        if (node && supportsWeaponPoints(node) && !ownerOf(id)) allocations(mode).set(id, 'connected');
-      }
+      for (const id of obj[mode] || []) allocations(mode).set(String(id), 'connected');
     }
     for (const [nid, ac] of Object.entries(obj.at || {})) {
       if (nodesById.get(nid)?.attr && ['str', 'dex', 'int'].includes(ac)) state.attrChoice.set(nid, ac);
@@ -2078,7 +2121,6 @@
     clearAllocations();
     state.mode = 'shared';
     state.statsSet = 'w1';
-    syncModeButtons();
     state.activeJewels.clear();
     state.flags.baryanic = false;
     document.getElementById('flag-baryanic').checked = false;
@@ -2113,8 +2155,7 @@
     const rec = state.savedBuilds.find((b) => b.id === id);
     if (!rec) return;
     closePopover();
-    state.currentBuildId = rec.id;
-    applySnapshotObj(rec);
+    if (!applySnapshotObj(rec, rec.id)) return;
     setDirty(false);
     renderSavedBuildsList();
     showSaveToast(state.lang === 'en' ? `Loaded: ${rec.name}` : `已载入：${rec.name}`);
@@ -2195,7 +2236,6 @@
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const obj = JSON.parse(new TextDecoder().decode(bytes));
-      state.currentBuildId = null;
       return applySnapshotObj(obj);
     } catch {
       return false;
@@ -2307,6 +2347,8 @@
 
   // HUD Controls
   function syncModeButtons() {
+    const unlocked = hasWeaponSet3();
+    for (const el of document.querySelectorAll('[data-requires-w3]')) el.hidden = !unlocked;
     for (const btn of document.querySelectorAll('#allocation-mode button, #stats-mode button')) {
       const active = btn.dataset.mode === state.mode || btn.dataset.statsSet === state.statsSet;
       btn.classList.toggle('active', active);
@@ -2315,7 +2357,7 @@
   }
 
   function setAllocationMode(mode) {
-    if (mode === state.mode) return;
+    if (mode === state.mode || (mode === 'w3' && !hasWeaponSet3())) return;
     state.mode = mode;
     syncModeButtons();
     updateMetrics();
@@ -2331,7 +2373,7 @@
   });
   document.getElementById('stats-mode').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-stats-set]');
-    if (!btn || btn.dataset.statsSet === state.statsSet) return;
+    if (!btn || btn.dataset.statsSet === state.statsSet || (btn.dataset.statsSet === 'w3' && !hasWeaponSet3())) return;
     state.statsSet = btn.dataset.statsSet;
     syncModeButtons();
     renderSidebar();
@@ -2472,7 +2514,6 @@
     reader.onload = () => {
       try {
         const obj = JSON.parse(String(reader.result || ''));
-        state.currentBuildId = null;
         const ok = applySnapshotObj(obj);
         shareMsg.textContent = ok
           ? (state.lang === 'en' ? 'JSON build imported!' : '已导入 JSON 构筑文件！')
@@ -2515,7 +2556,7 @@
       return;
     }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-    const modeKey = { q: 'shared', w: 'w1', e: 'w2' }[e.key.toLowerCase()];
+    const modeKey = { q: 'shared', w: 'w1', e: 'w2', r: 'w3' }[e.key.toLowerCase()];
     if (modeKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setAllocationMode(modeKey); }
     else if (e.key === 'Escape') { closePopover(); hideTooltip(); }
     else if (e.key === '1') { state.lang = 'zh'; applyLanguage(); }

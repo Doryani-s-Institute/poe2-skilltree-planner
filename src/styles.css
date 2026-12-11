@@ -19,6 +19,7 @@
   --mode-shared: #e9be5f;
   --mode-w1: #e05a47;
   --mode-w2: #49c983;
+  --mode-w3: #5ba4f5;
   --edge: 12px;
   --sidebar-width: 296px;
   --left-panel-width: 276px;
@@ -138,7 +139,8 @@ body.sidebar-collapsed .map-hud {
   gap: 5px;
 }
 .weapon-metric-separator { color: var(--dim); }
-#weapon-metrics:has(> .weapon-metric[hidden]) > .weapon-metric-separator {
+.weapon-metric[hidden] + .weapon-metric-separator,
+.weapon-metric-separator:has(+ .weapon-metric[hidden]) {
   display: none;
 }
 .weapon-metric {
@@ -187,6 +189,9 @@ body.sidebar-collapsed .map-hud {
 .weapon-seg button[data-mode="w2"],
 .weapon-seg button[data-stats-set="w2"],
 #metric-w2 { --mode-color: var(--mode-w2); }
+.weapon-seg button[data-mode="w3"],
+.weapon-seg button[data-stats-set="w3"],
+#metric-w3 { --mode-color: var(--mode-w3); }
 
 .weapon-seg button {
   padding-inline: 6px;
@@ -668,6 +673,11 @@ body.sidebar-collapsed .map-hud {
   .map-sidebar.collapsed { justify-self: end; }
   .build-bar { flex-wrap: wrap; }
   .build-name-input { min-width: 64px; }
+  #stats-mode:has(> [data-stats-set="w3"]:not([hidden])) button {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .attr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .attr-box { padding-inline: 2px; }
   .attr-lbl { overflow-wrap: anywhere; }
