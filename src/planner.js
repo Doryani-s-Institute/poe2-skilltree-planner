@@ -15,6 +15,8 @@
 
   const GOLD = '#f2c14e';
   const ALLOC_GOLD = '#e9be5f';
+  const WEAPON_SETS = ['w1', 'w2'];
+  const MODE_COLORS = { shared: ALLOC_GOLD, w1: '#e05a47', w2: '#49c983' };
   const CYAN = '#58d5e8';
   const PALETTE = ['#8ce06c', '#52d3f2', '#f07aa6', '#b68cff', '#f59d56', '#4ce0b3'];
   const COLOR_NAMES_ZH = ['翠绿', '天青', '玫红', '紫罗兰', '琥珀橙', '薄荷青'];
@@ -44,14 +46,16 @@
       title: 'PoE2 1.0 天赋模拟器',
       pts: '天赋', ascPts: '升华', jewels: '珠宝', fromNothing: '从无到有',
       covered: '覆盖核心', overlaps: '重叠',
-      showSockets: '孔位', showKeystones: '基石', showSmalls: '高亮小点', baryanic: '巴雅地脉 +40%',
+      modeShared: '通用', modeW1: '武器组 1', modeW2: '武器组 2', metricW1: '武器1', metricW2: '武器2',
+      sharedOnly: '仅支持通用天赋点',
+      showSockets: '孔位', showKeystones: '基石天赋', showSmalls: '高亮小点', baryanic: '巴雅地脉 +40%',
       clearAlloc: '清空加点', clearJewels: '清空珠宝', fitView: '适应全图',
       jumpAsc: '前往升华树', backMain: '返回主天赋树',
       tabJewels: '珠宝模拟', tabStats: '属性汇总', tabShare: '方案/分享',
       newBuild: '新建', saveBuild: '保存', savedBuilds: '已保存方案', shareSection: '构筑代码 / 文件导出',
       downloadJson: '导出文件', uploadJson: '导入文件',
       activeList: '已激活范围', overlapList: '重叠核心天赋',
-      allocKeystones: '已点基石 & 核心', statSummary: '已分配词缀汇总',
+      allocKeystones: '已点基石天赋 & 核心', statSummary: '已分配词缀汇总',
       str: '力量', dex: '敏捷', int: '智慧',
       shareLabel: '构筑代码（含职业、升华、加点、属性选择与珠宝模拟）：',
       exportCode: '导出并复制', importCode: '导入代码', copyUrl: '复制链接',
@@ -59,15 +63,17 @@
       sidebarTitle: '珠宝与属性',
       leftPanelTitle: '方案与分享',
       shortcutTitle: '快捷键与操作说明 ▾',
-      emptyJewels: '点击任意珠宝孔（青环）配置失落时空/受控蜕变范围，或点击任意基石（金菱）开启「从无到有」。',
+      emptyJewels: '点击任意珠宝孔（青环）配置失落时空/受控蜕变范围，或点击任意基石天赋（金菱）开启「从无到有」。',
       emptyAlloc: '点击任意天赋节点自动沿最短路径分配；再次点击取消并级联回退。',
       emptySaved: '点击上方「保存」即可本地保存当前职业、升华、加点与珠宝模拟，可随时新建和切换多个方案。',
       baryanicTip: '1.0 官方补丁所有范围珠宝半径统一降低 30%（小 700 / 中 805 / 大 910 / 超大 1050，世界坐标 ×1.2）。瓦拉什塔门徒「巴雅地脉」使非传奇失落时空珠宝半径 +40%，开启后为 980 / 1127 / 1274 / 1470；不影响受控蜕变环形与从无到有。',
-      kindMap: { keystone: '基石', notable: '核心', small: '小点', socket: '珠宝孔', asc_start: '升华起点', class_start: '职业起点' },
+      kindMap: { keystone: '基石天赋', notable: '核心', small: '小点', socket: '珠宝孔', asc_start: '升华起点', class_start: '职业起点' },
     },
     en: {
       title: 'PoE2 1.0 Tree Planner',
       pts: 'Passives', ascPts: 'Asc', jewels: 'Jewels', fromNothing: 'From Nothing',
+      modeShared: 'Shared', modeW1: 'Set I', modeW2: 'Set II', metricW1: 'Set I', metricW2: 'Set II',
+      sharedOnly: 'Shared passive points only',
       covered: 'Covered', overlaps: 'Overlaps',
       showSockets: 'Sockets', showKeystones: 'Keystones', showSmalls: 'Smalls', baryanic: 'Baryanic +40%',
       clearAlloc: 'Reset Tree', clearJewels: 'Clear Jewels', fitView: 'Fit Tree',
@@ -80,7 +86,7 @@
       str: 'Strength', dex: 'Dexterity', int: 'Intelligence',
       shareLabel: 'Build code (class, ascendancy, passives, attributes & jewel radii):',
       exportCode: 'Export & Copy', importCode: 'Import Code', copyUrl: 'Copy URL',
-      noAsc: 'No Ascendancy', searchPh: 'Search ZH/EN nodes or stats (/)',
+      noAsc: 'No Ascendancy', searchPh: 'Search tree (/)',
       sidebarTitle: 'Jewels & Stats',
       leftPanelTitle: 'Builds & Share',
       shortcutTitle: 'Shortcuts & Controls ▾',
@@ -98,7 +104,10 @@
     classId: 'shadow',
     ascId: 'Shadow1',
     viewingAsc: false,
-    allocated: new Map(), // id -> 'connected' | 'remote' | 'asc'
+    allocated: new Map(), // Shared passives and ascendancy nodes
+    weaponSets: { w1: new Map(), w2: new Map() }, // id -> 'connected' | 'remote'
+    mode: 'shared',
+    statsSet: 'w1',
     attrChoice: new Map(), // id -> 'str' | 'dex' | 'int'
     activeJewels: new Map(), // nodeId -> { nodeId, mode, color, visible }
     savedPrefs: new Map(), // remember last mode/color per socket
@@ -177,7 +186,7 @@
   let coveredNotablesCount = 0;
 
   // Route BFS cache
-  let mainRouteCache = null;
+  const mainRouteCache = new Map();
   let ascRouteCache = null;
   let hoverPlan = null;
 
@@ -230,6 +239,9 @@
 
   function resolveNode(node) {
     if (!node) return null;
+    if (node.id === ENTWINED_REALITIES) {
+      return { ...node, sZh: ['已分配的基石天赋中等范围内的非基石天赋，无需连接到天赋树即可分配。'] };
+    }
     const asc = getAsc();
     const cls = getClass();
     const ovId = (asc?.overridePairs && asc.overridePairs[node.id]) || (cls?.overridePairs && cls.overridePairs[node.id]);
@@ -331,6 +343,33 @@
   }
 
   // Allocation Engine (Main Tree + Remote Jewel Allocation + Ascendancy Tree)
+  function allocations(mode) {
+    return mode === 'shared' ? state.allocated : state.weaponSets[mode];
+  }
+
+  function ownerOf(id) {
+    if (state.allocated.has(id)) return 'shared';
+    if (state.weaponSets.w1.has(id)) return 'w1';
+    if (state.weaponSets.w2.has(id)) return 'w2';
+    return null;
+  }
+
+  function effectiveStats(n) {
+    if (!n.attr || !ownerOf(n.id)) return n;
+    const attr = state.attrChoice.get(n.id) || primaryAttrOfClass(getClass());
+    return { sZh: ['+5 ' + I18N.zh[attr]], sEn: ['+5 to ' + I18N.en[attr]] };
+  }
+
+  function supportsWeaponPoints(n) {
+    return !n.asc && (n.k === 'small' || n.k === 'notable');
+  }
+
+  function clearAllocations() {
+    state.allocated.clear();
+    for (const mode of WEAPON_SETS) allocations(mode).clear();
+    state.attrChoice.clear();
+  }
+
   function canAllocateRemotely(node) {
     if (!isNodeUnlocked(node) || node.asc || node.k === 'class_start') return false;
     if (node.k !== 'keystone' && node.kir?.some(id => entwinedKeystones.has(id))) return true;
@@ -343,7 +382,7 @@
   }
 
   function reconcileAllocation() {
-    mainRouteCache = null;
+    mainRouteCache.clear();
     ascRouteCache = null;
     // Resolve the ascendancy first, so a disconnected 5571 cannot open the main tree.
     const asc = getAsc();
@@ -410,8 +449,37 @@
       }
     } while (addedSource && pending.size);
     for (const id of pending) state.allocated.delete(id);
+
+    // All remote sources are shared. Once they are stable, each set can be
+    // reconciled independently, starting exclusively from the shared trunk or an entry.
+    for (const mode of WEAPON_SETS) {
+      const points = allocations(mode);
+      const reached = new Set();
+      const frontier = [];
+      function reach(id) {
+        if (!points.has(id) || reached.has(id)) return;
+        reached.add(id);
+        frontier.push(id);
+      }
+      for (const id of points.keys()) {
+        const n = nodesById.get(id);
+        if (ownerOf(id) !== mode || !isNodeUnlocked(n) || !supportsWeaponPoints(n)) points.delete(id);
+      }
+      for (const id of getClass().entryIds) reach(id);
+      for (const id of connected) {
+        for (const nbId of neighbors.get(id).keys()) reach(nbId);
+      }
+      for (let i = 0; i < frontier.length; i++) {
+        for (const id of neighbors.get(frontier[i]).keys()) reach(id);
+      }
+      for (const id of points.keys()) {
+        if (reached.has(id)) points.set(id, 'connected');
+        else if (canAllocateRemotely(nodesById.get(id))) points.set(id, 'remote');
+        else points.delete(id);
+      }
+    }
     for (const id of state.attrChoice.keys()) {
-      if (!state.allocated.has(id)) state.attrChoice.delete(id);
+      if (!ownerOf(id)) state.attrChoice.delete(id);
     }
     const canKeepInteraction = (id) => {
       const n = nodesById.get(id);
@@ -431,7 +499,8 @@
     if (state.searchQuery) runSearch(state.searchQuery, true);
   }
 
-  function buildMainRoutes() {
+  function buildMainRoutes(mode, promoteFrom) {
+    const points = allocations(mode);
     const routes = new Map();
     const levels = [[]];
     const enqueue = (id, parent, cost) => {
@@ -442,9 +511,23 @@
     for (const [id, kind] of state.allocated.entries()) {
       if (kind === 'connected') enqueue(id, null, 0);
     }
+    if (mode !== 'shared') {
+      for (const [id, kind] of points) {
+        if (kind === 'connected') enqueue(id, null, 0);
+      }
+    }
+    function canTraverse(id) {
+      const n = nodesById.get(id);
+      if (!isNodeUnlocked(n) || n.asc || n.k === 'class_start') return false;
+      const owner = ownerOf(id);
+      if (promoteFrom) return owner === promoteFrom || owner === 'shared';
+      if (mode === 'shared') return true;
+      // Connected shared nodes (including sockets/keystones) are already roots.
+      return supportsWeaponPoints(n) && (!owner || owner === mode);
+    }
     const cls = getClass();
     for (const id of cls?.entryIds || []) {
-      if (isNodeUnlocked(nodesById.get(id))) enqueue(id, null, state.allocated.has(id) ? 0 : 1);
+      if (canTraverse(id)) enqueue(id, null, points.has(id) ? 0 : 1);
     }
     for (let cost = 0; cost < levels.length; cost++) {
       const lvl = levels[cost];
@@ -452,9 +535,8 @@
       for (let i = 0; i < lvl.length; i++) {
         const cur = lvl[i];
         for (const nbId of neighbors.get(cur).keys()) {
-          const nb = nodesById.get(nbId);
-          if (!isNodeUnlocked(nb) || nb.asc || nb.k === 'class_start') continue;
-          enqueue(nbId, cur, cost + (state.allocated.has(nbId) ? 0 : 1));
+          if (routes.has(nbId) || !canTraverse(nbId)) continue;
+          enqueue(nbId, cur, cost + (points.has(nbId) ? 0 : 1));
         }
       }
     }
@@ -494,11 +576,10 @@
   function planAllocation(id) {
     const node = nodesById.get(id);
     if (!isNodeUnlocked(node) || node.k === 'class_start' || node.k === 'asc_start') return { kind: 'none', cost: 0 };
-    if (state.allocated.has(id)) return { kind: 'allocated', cost: 0, isAsc: !!node.asc };
-
     if (node.asc) {
       const asc = getAsc();
       if (!asc || node.asc !== asc.baseAscId) return { kind: 'unreachable', cost: 0, isAsc: true };
+      if (state.allocated.has(id)) return { kind: 'allocated', isAsc: true };
       const routes = ascRouteCache ||= buildAscRoutes();
       const r = routes.get(id);
       if (!r) return { kind: 'unreachable', cost: 0, isAsc: true };
@@ -509,46 +590,57 @@
       return { kind: 'asc', cost: r.cost, path: path.reverse(), isAsc: true };
     }
 
-    const routes = mainRouteCache ||= buildMainRoutes();
+    const mode = state.mode;
+    const owner = ownerOf(id);
+    if (mode !== 'shared' && !supportsWeaponPoints(node)) return { kind: 'sharedOnly' };
+    if (owner === mode) return { kind: 'allocated' };
+    if (owner && mode !== 'shared') return { kind: 'otherMode', owner };
+
+    // A shared-mode click on a set node promotes its existing branch.
+    const promoteFrom = owner;
+    if (promoteFrom && allocations(owner).get(id) === 'remote') {
+      return { kind: 'remote', cost: 1, path: [id], promoteFrom };
+    }
+    const key = promoteFrom ? 'promote-' + promoteFrom : mode;
+    if (!mainRouteCache.has(key)) mainRouteCache.set(key, buildMainRoutes(mode, promoteFrom));
+    const routes = mainRouteCache.get(key);
     const r = routes.get(id);
-    if (r?.cost !== 1 && canAllocateRemotely(node)) {
+    if (!promoteFrom && r?.cost !== 1 && canAllocateRemotely(node)) {
       return { kind: 'remote', cost: 1, path: [id], isAsc: false };
     }
     if (!r) return { kind: 'unreachable', cost: 0, isAsc: false };
     const path = [];
     for (let cur = id; cur !== null; cur = routes.get(cur).parent) path.push(cur);
-    return { kind: 'connected', cost: r.cost, path: path.reverse(), isAsc: false };
+    return { kind: 'connected', cost: r.cost, path: path.reverse(), promoteFrom };
   }
 
   function toggleAllocation(id) {
     const plan = planAllocation(id);
-    if (plan.kind === 'unreachable' || plan.kind === 'none') return;
-    const defAttr = primaryAttrOfClass(getClass());
+    const points = allocations(plan.isAsc ? 'shared' : state.mode);
     if (plan.kind === 'allocated') {
-      state.allocated.delete(id);
-      state.attrChoice.delete(id);
-    } else if (plan.kind === 'remote') {
-      state.allocated.set(id, 'remote');
-      if (nodesById.get(id)?.attr && !state.attrChoice.has(id)) state.attrChoice.set(id, defAttr);
-    } else if (plan.kind === 'asc') {
-      for (const step of plan.path) state.allocated.set(step, 'asc');
-    } else {
+      points.delete(id);
+    } else if (plan.path) {
+      const defAttr = primaryAttrOfClass(getClass());
       for (const step of plan.path) {
-        state.allocated.set(step, 'connected');
+        if (points.has(step) || (state.mode !== 'shared' && state.allocated.has(step))) continue;
+        const owner = ownerOf(step);
+        if (owner) allocations(owner).delete(step);
+        points.set(step, plan.kind);
         if (nodesById.get(step)?.attr && !state.attrChoice.has(step)) state.attrChoice.set(step, defAttr);
       }
-    }
+    } else return;
     reconcileAllocation();
     onStateChanged();
   }
 
   function cycleAttribute(id) {
     const n = nodesById.get(id);
-    if (!n || !n.attr || !state.allocated.has(id)) return;
+    if (!n?.attr || !ownerOf(id)) return;
     const order = ['str', 'dex', 'int'];
     const cur = state.attrChoice.get(id) || primaryAttrOfClass(getClass());
     state.attrChoice.set(id, order[(order.indexOf(cur) + 1) % 3]);
     onStateChanged();
+    if (state.hoveredId === id && !tooltipEl.hidden) showTooltip(n, hoverX, hoverY);
   }
 
   // Jewel actions
@@ -708,7 +800,7 @@
     return 52;
   }
 
-  function traceEdge(e) {
+  function traceEdge(e, pen = ctx) {
     const a = nodesById.get(e[0]);
     const b = nodesById.get(e[1]);
     if (!a || !b) return;
@@ -718,11 +810,11 @@
       const ang1 = Math.atan2(a.y - oy, a.x - ox);
       const ang2 = Math.atan2(b.y - oy, b.x - ox);
       let diff = ((ang2 - ang1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      ctx.moveTo(a.x, a.y);
-      ctx.arc(ox, oy, r, ang1, ang1 + diff, diff < 0);
+      pen.moveTo(a.x, a.y);
+      pen.arc(ox, oy, r, ang1, ang1 + diff, diff < 0);
     } else {
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
+      pen.moveTo(a.x, a.y);
+      pen.lineTo(b.x, b.y);
     }
   }
 
@@ -883,6 +975,7 @@
     }
 
     // 3b. Entry lines from active class start to entryIds
+    const activeEdges = { shared: new Path2D(), w1: new Path2D(), w2: new Path2D() };
     if (cls) {
       ctx.beginPath();
       for (const eid of cls.entryIds) {
@@ -896,40 +989,41 @@
       ctx.stroke();
 
       // Allocated entry lines brighter
-      ctx.beginPath();
       for (const eid of cls.entryIds) {
-        if (!state.allocated.has(eid)) continue;
+        const owner = ownerOf(eid);
+        if (!owner) continue;
         const en = nodesById.get(eid);
         if (!isNodeUnlocked(en)) continue;
-        ctx.moveTo(cls.startX, cls.startY);
-        ctx.lineTo(en.x, en.y);
+        activeEdges[owner].moveTo(cls.startX, cls.startY);
+        activeEdges[owner].lineTo(en.x, en.y);
       }
-      ctx.strokeStyle = ALLOC_GOLD;
-      ctx.lineWidth = Math.max(13, 1.55 / camera.scale);
-      ctx.stroke();
     }
 
     // 3c. Allocated edges
-    ctx.beginPath();
+    const edgeOwner = (id) => asc && id === asc.startNodeId ? 'shared' : ownerOf(id);
     const drawAllocEdges = (list) => {
       for (const e of list) {
         const aId = e[0], bId = e[1];
         const a = nodesById.get(aId), b = nodesById.get(bId);
         if (!isNodeUnlocked(a) || !isNodeUnlocked(b)) continue;
         if (a.k === 'class_start' || b.k === 'class_start') continue;
-        const aOk = state.allocated.has(aId) || (asc && aId === asc.startNodeId);
-        const bOk = state.allocated.has(bId) || (asc && bId === asc.startNodeId);
-        if (!aOk || !bOk) continue;
-        // Remote isolated node doesn't glow edge unless both are connected/asc
-        if (state.allocated.get(aId) === 'remote' || state.allocated.get(bId) === 'remote') continue;
-        traceEdge(e);
+        const aMode = edgeOwner(aId), bMode = edgeOwner(bId);
+        if (!aMode || !bMode) continue;
+        if (aMode !== bMode && aMode !== 'shared' && bMode !== 'shared') continue;
+        if (allocations(aMode).get(aId) === 'remote' || allocations(bMode).get(bId) === 'remote') continue;
+        traceEdge(e, activeEdges[aMode === 'shared' ? bMode : aMode]);
       }
     };
     drawAllocEdges(mainEdges);
     drawAllocEdges(ascEdges);
-    ctx.strokeStyle = ALLOC_GOLD;
-    ctx.lineWidth = Math.max(13, 1.55 / camera.scale);
-    ctx.stroke();
+    const isDimmedSet = (mode) => state.mode !== 'shared' && mode && mode !== 'shared' && mode !== state.mode;
+    const drawOrder = state.mode === 'w1' ? ['w2', 'shared', 'w1'] : state.mode === 'w2' ? ['w1', 'shared', 'w2'] : ['shared', 'w1', 'w2'];
+    for (const mode of drawOrder) {
+      const dim = isDimmedSet(mode);
+      ctx.lineWidth = dim ? Math.max(9, 1.1 / camera.scale) : Math.max(13, 1.55 / camera.scale);
+      ctx.strokeStyle = dim ? hexAlpha(MODE_COLORS[mode], 0.28) : MODE_COLORS[mode];
+      ctx.stroke(activeEdges[mode]);
+    }
 
     // 3d. Hover path preview
     if (hoverPlan && hoverPlan.path && hoverPlan.path.length > 0 && (hoverPlan.kind === 'connected' || hoverPlan.kind === 'asc')) {
@@ -951,7 +1045,7 @@
           if (edge) traceEdge(edge);
         }
       }
-      ctx.strokeStyle = 'rgba(242, 193, 78, 0.72)';
+      ctx.strokeStyle = hexAlpha(MODE_COLORS[state.mode], 0.8);
       ctx.lineWidth = Math.max(12, 1.4 / camera.scale);
       ctx.setLineDash([42, 34]);
       ctx.stroke();
@@ -1019,8 +1113,11 @@
         if (rawNode.k === 'class_start' || !isNodeUnlocked(rawNode)) continue;
         if (!inView(rawNode.x, rawNode.y, 260)) continue;
         const n = resolveNode(rawNode);
-        const allocKind = state.allocated.get(n.id);
+        const owner = ownerOf(n.id);
+        const allocKind = owner && allocations(owner).get(n.id);
+        const allocColor = MODE_COLORS[owner || 'shared'];
         const isAlloc = !!allocKind || (asc && n.id === asc.startNodeId);
+        const dimmed = isDimmedSet(owner);
         const isHover = state.hoveredId === n.id;
         const r = nodeWorldRadius(n);
         const showFrame = detailed || isOracleNode(n);
@@ -1032,11 +1129,11 @@
             for (const nbId of neighbors.get(n.id).keys()) {
               if (state.allocated.has(nbId) || (asc && nbId === asc.startNodeId)) { canAlloc = true; break; }
             }
-          } else {
+          } else if (state.mode === 'shared' || supportsWeaponPoints(n)) {
             if (cls?.entryIds.includes(n.id) || canAllocateRemotely(n)) canAlloc = true;
             else {
               for (const nbId of neighbors.get(n.id).keys()) {
-                if (state.allocated.get(nbId) === 'connected') { canAlloc = true; break; }
+                if (state.allocated.get(nbId) === 'connected' || allocations(state.mode).get(nbId) === 'connected') { canAlloc = true; break; }
               }
             }
           }
@@ -1044,17 +1141,19 @@
 
         // Draw Node Icon + Frame
         if (showFrame && sprites.ready) {
-          const iconImg = isAlloc ? sprites.active : sprites.disabled;
-          const iconRect = getIconRect(n, isAlloc);
-          const frameKey = getFrameKey(n, isAlloc, canAlloc);
+          const lit = isAlloc && !dimmed;
+          const iconImg = lit ? sprites.active : sprites.disabled;
+          const iconRect = getIconRect(n, lit);
+          const frameKey = getFrameKey(n, lit, canAlloc);
           const frameRect = DATA.sprites.frame[frameKey];
 
           // Dark backing circle
           ctx.beginPath();
           ctx.arc(n.x, n.y, r * 0.94, 0, Math.PI * 2);
-          ctx.fillStyle = isAlloc ? '#1d1810' : '#0f141b';
+          ctx.fillStyle = lit ? '#1d1810' : '#0f141b';
           ctx.fill();
 
+          if (dimmed) { ctx.save(); ctx.globalAlpha = 0.45; }
           if (iconImg && iconRect && n.k !== 'socket') {
             ctx.save();
             ctx.beginPath();
@@ -1072,39 +1171,51 @@
           } else {
             ctx.beginPath();
             ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
-            ctx.strokeStyle = isAlloc ? ALLOC_GOLD : '#465466';
+            ctx.strokeStyle = isAlloc ? allocColor : '#465466';
             ctx.lineWidth = 8;
             ctx.stroke();
           }
+          if (dimmed) ctx.restore();
         } else {
           // Fast crisp LOD when zoomed far out
+          const lodCol = dimmed ? hexAlpha(allocColor, 0.3) : allocColor;
           ctx.beginPath();
           ctx.arc(n.x, n.y, r * (n.k === 'small' ? 0.78 : 0.92), 0, Math.PI * 2);
           ctx.fillStyle = isAlloc
-            ? ALLOC_GOLD
+            ? lodCol
             : n.k === 'keystone' ? '#8c6b2e'
             : n.k === 'socket' ? '#173644'
             : n.k === 'notable' ? '#2c3747'
             : '#1b232e';
           ctx.fill();
           if (n.k !== 'small' || isAlloc) {
-            ctx.strokeStyle = isAlloc ? '#ffe094' : n.k === 'socket' ? CYAN : n.k === 'keystone' ? '#d9a745' : '#536275';
+            ctx.strokeStyle = isAlloc ? lodCol : n.k === 'socket' ? CYAN : n.k === 'keystone' ? '#d9a745' : '#536275';
             ctx.lineWidth = n.k === 'small' ? 7 : 10;
             ctx.stroke();
           }
+        }
+
+        if (owner && owner !== 'shared') {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, r * 1.04, 0, Math.PI * 2);
+          ctx.strokeStyle = dimmed ? hexAlpha(allocColor, 0.32) : allocColor;
+          ctx.lineWidth = dimmed ? Math.max(5, 0.85 / camera.scale) : Math.max(6, 1 / camera.scale);
+          ctx.stroke();
         }
 
         // Generic Attribute allocated tint & badge (STR/DEX/INT)
         if (n.attr && isAlloc) {
           const ac = state.attrChoice.get(n.id) || primaryAttrOfClass(cls);
           const col = ac === 'str' ? '#e66a5c' : ac === 'dex' ? '#5cd68d' : '#69a8ff';
-          ctx.beginPath();
-          ctx.arc(n.x, n.y, r * 1.03, 0, Math.PI * 2);
-          ctx.strokeStyle = col;
-          ctx.lineWidth = Math.max(7, 1.05 / camera.scale);
-          ctx.stroke();
+          if (owner === 'shared') {
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, r * 1.03, 0, Math.PI * 2);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = Math.max(7, 1.05 / camera.scale);
+            ctx.stroke();
+          }
           if (camera.scale >= 0.048) {
-            ctx.fillStyle = col;
+            ctx.fillStyle = dimmed ? hexAlpha(col, 0.4) : col;
             ctx.font = '700 42px system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1117,7 +1228,7 @@
         if (allocKind === 'remote') {
           ctx.beginPath();
           ctx.arc(n.x, n.y, r * 1.18, 0, Math.PI * 2);
-          ctx.strokeStyle = GOLD;
+          ctx.strokeStyle = dimmed ? hexAlpha(allocColor, 0.32) : allocColor;
           ctx.lineWidth = Math.max(8, 1.15 / camera.scale);
           ctx.setLineDash([32, 24]);
           ctx.stroke();
@@ -1331,31 +1442,12 @@
     // Stats lines (with generic attribute active value if allocated)
     const statsEl = document.getElementById('tt-stats');
     statsEl.innerHTML = '';
-    const sEn = n.sEn || [];
-    const sZh = n.sZh || [];
-    if (n.attr && state.allocated.has(n.id)) {
-      const ac = state.attrChoice.get(n.id) || primaryAttrOfClass(getClass());
-      const mapZh = { str: '+5 力量（右键切换）', dex: '+5 敏捷（右键切换）', int: '+5 智慧（右键切换）' };
-      const mapEn = { str: '+5 to Strength (Right-click to switch)', dex: '+5 to Dexterity (Right-click to switch)', int: '+5 to Intelligence (Right-click to switch)' };
+    const { sEn = [], sZh = [] } = effectiveStats(n);
+    for (let i = 0; i < sEn.length; i++) {
       const row = document.createElement('div');
-      if (state.lang === 'zh') row.innerHTML = `<div class="tt-stat-only">${esc(mapZh[ac])}</div>`;
-      else if (state.lang === 'en') row.innerHTML = `<div class="tt-stat-only">${esc(mapEn[ac])}</div>`;
-      else row.innerHTML = `<div class="tt-stat-zh">${esc(mapZh[ac])}</div><div class="tt-stat-en">${esc(mapEn[ac])}</div>`;
+      row.className = 'tt-stat-only';
+      row.textContent = state.lang === 'en' ? sEn[i] : sZh[i] || sEn[i];
       statsEl.appendChild(row);
-    } else {
-      for (let i = 0; i < sEn.length; i++) {
-        const en = sEn[i], zh = sZh[i];
-        const row = document.createElement('div');
-        if (state.lang === 'en') {
-          row.innerHTML = `<div class="tt-stat-only">${esc(en)}</div>`;
-        } else if (state.lang === 'zh') {
-          row.innerHTML = `<div class="tt-stat-only">${esc(zh || en)}</div>`;
-        } else {
-          if (zh && zh !== en) row.innerHTML = `<div class="tt-stat-zh">${esc(zh)}</div><div class="tt-stat-en">${esc(en)}</div>`;
-          else row.innerHTML = `<div class="tt-stat-only">${esc(en)}</div>`;
-        }
-        statsEl.appendChild(row);
-      }
     }
     statsEl.hidden = statsEl.children.length === 0;
 
@@ -1388,14 +1480,24 @@
     const footEl = document.getElementById('tt-foot');
     const isJorK = n.k === 'socket' || n.k === 'keystone';
     let leftTxt = '';
-    if (plan.kind === 'allocated') leftTxt = state.lang === 'en' ? 'Allocated · Click to refund' : '已分配 · 点击取消';
+    const t = I18N[state.lang];
+    const modeName = (mode) => ({ shared: t.modeShared, w1: t.modeW1, w2: t.modeW2 })[mode];
+    if (plan.kind === 'sharedOnly') leftTxt = t.sharedOnly;
+    else if (plan.kind === 'otherMode') {
+      const name = modeName(plan.owner);
+      leftTxt = state.lang === 'en' ? `Allocated to ${name} · Switch to ${name} to refund` : `已分配至${name} · 切换至${name}可取消`;
+    } else if (plan.promoteFrom) {
+      leftTxt = state.lang === 'en' ? `Convert ${modeName(plan.promoteFrom)} path to Shared · ${plan.cost} pts` : `将${modeName(plan.promoteFrom)}路径转为通用 · ${plan.cost} 点`;
+    } else if (plan.kind === 'allocated') leftTxt = state.lang === 'en' ? 'Allocated · Click to refund' : '已分配 · 点击取消';
     else if (plan.kind === 'remote') leftTxt = state.lang === 'en' ? 'Remote allocate · 1 pt' : '可隔空分配 · 需 1 点';
     else if (plan.kind === 'connected') leftTxt = state.lang === 'en' ? `Allocate · ${plan.cost} pts` : `点击分配 · 需 ${plan.cost} 点`;
     else if (plan.kind === 'asc') leftTxt = state.lang === 'en' ? `Ascendancy · ${plan.cost} pts` : `升华分配 · 需 ${plan.cost} 点`;
     else leftTxt = state.lang === 'en' ? 'Unreachable' : '不可达';
 
     const rightTxt = isJorK
-      ? (state.lang === 'en' ? 'Click: Jewel · Shift/R-Click: Alloc' : '左键配珠宝 · Shift/右键加点')
+      ? (plan.kind === 'sharedOnly'
+        ? (state.lang === 'en' ? 'Click to configure jewel' : '左键配置珠宝')
+        : (state.lang === 'en' ? 'Click: Jewel · Shift/R-Click: Alloc' : '左键配珠宝 · Shift/右键加点'))
       : (n.attr && plan.kind === 'allocated' ? (state.lang === 'en' ? 'R-Click: STR/DEX/INT' : '右键切属性') : '');
     footEl.innerHTML = `<span>${esc(leftTxt)}</span><span class="tt-hint-muted">${esc(rightTxt)}</span>`;
 
@@ -1561,12 +1663,14 @@
     // Allocate button in popover
     const allocBtn = document.getElementById('pop-alloc-btn');
     const plan = planAllocation(id);
-    allocBtn.disabled = plan.kind === 'unreachable';
-    if (plan.kind === 'allocated') {
+    allocBtn.disabled = !plan.path && plan.kind !== 'allocated';
+    if (plan.kind === 'sharedOnly') {
+      allocBtn.textContent = I18N[state.lang].sharedOnly;
+    } else if (plan.kind === 'allocated') {
       allocBtn.textContent = state.lang === 'en' ? 'Refund Node' : '取消分配';
     } else if (plan.kind === 'remote') {
       allocBtn.textContent = state.lang === 'en' ? 'Remote Alloc (+1)' : '隔空分配 (+1 点)';
-    } else if (plan.kind === 'connected') {
+    } else if (plan.kind === 'connected' || plan.kind === 'asc') {
       allocBtn.textContent = state.lang === 'en' ? `Allocate (+${plan.cost})` : `分配节点 (+${plan.cost} 点)`;
     } else {
       allocBtn.textContent = state.lang === 'en' ? 'Unreachable' : '不可达';
@@ -1596,14 +1700,30 @@
     jump.setAttribute('aria-label', jump.title);
   }
 
-  function updateMetrics() {
-    let mainPts = 0, ascPts = 0, maxPts = 123;
+  function pointTotals() {
+    let sharedPts = 0, ascPts = 0, maxPts = 123, weaponMax = 24;
     for (const [id, kind] of state.allocated.entries()) {
       const n = nodesById.get(id);
       if (!n) continue;
-      maxPts += n.gPts || 0;
+      // GGG encodes "X Passive Points become Weapon Set Points" as gPts = -X, gWpts = +X (net total delta = gPts + gWpts)
+      maxPts += (n.gPts || 0) + (n.gWpts || 0);
+      weaponMax += n.gWpts || 0;
       if (kind === 'asc') { if (!n.free) ascPts++; }
-      else mainPts++;
+      else sharedPts++;
+    }
+    const mainPts = sharedPts + Math.max(state.weaponSets.w1.size, state.weaponSets.w2.size);
+    return { mainPts, ascPts, maxPts, weaponMax: Math.min(weaponMax, maxPts) };
+  }
+
+  function updateMetrics() {
+    const { mainPts, ascPts, maxPts, weaponMax } = pointTotals();
+    document.getElementById('weapon-metrics').hidden = state.mode === 'shared' && !state.weaponSets.w1.size && !state.weaponSets.w2.size;
+    for (const mode of WEAPON_SETS) {
+      const count = allocations(mode).size;
+      document.getElementById('m-' + mode).textContent = count;
+      document.getElementById('m-' + mode + '-max').textContent = weaponMax;
+      document.getElementById('metric-' + mode).classList.toggle('over', count > weaponMax);
+      document.getElementById('metric-' + mode).classList.toggle('dimmed', state.mode !== 'shared' && state.mode !== mode);
     }
     let jewelCnt = 0, fnCnt = 0;
     for (const src of state.activeJewels.values()) {
@@ -1618,7 +1738,7 @@
     document.getElementById('m-fn').textContent = fnCnt;
     document.getElementById('m-cov').textContent = coveredNotablesCount;
     document.getElementById('m-ov').textContent = overlappingNotables.length;
-    document.getElementById('btn-clear-alloc').disabled = state.allocated.size === 0;
+    document.getElementById('btn-clear-alloc').disabled = mainPts === 0 && state.allocated.size === 0;
     document.getElementById('btn-clear-jewels').disabled = state.activeJewels.size === 0;
   }
 
@@ -1692,7 +1812,8 @@
     const statAgg = new Map(); // templateKey -> { vals: [], enTmpl, zhTmpl, count }
     const numRe = /[+-]?\d+(?:\.\d+)?/g;
 
-    for (const [id] of state.allocated.entries()) {
+    const statIds = [...state.allocated.keys(), ...allocations(state.statsSet).keys()];
+    for (const id of statIds) {
       const raw = nodesById.get(id);
       if (!raw) continue;
       const n = resolveNode(raw);
@@ -1707,21 +1828,19 @@
       }
       if (n.k === 'keystone' || n.k === 'notable') allocImportant.push(n);
 
-      // Aggregate stats (skip generic "+5 to any Attribute" because counted above)
-      if (!n.attr) {
-        for (let i = 0; i < (n.sEn || []).length; i++) {
-          const en = n.sEn[i], zh = n.sZh?.[i] || '';
-          const enNums = (en.match(numRe) || []).map(Number);
-          const zhNums = (zh.match(numRe) || []).map(Number);
-          const canSum = enNums.length === 1 && (!zh || zhNums.length === 1);
-          const key = canSum ? en.replace(numRe, '#').toLowerCase() : en.toLowerCase();
-          if (!statAgg.has(key)) {
-            statAgg.set(key, { canSum, sum: canSum ? enNums[0] : 0, en, zh, count: 1 });
-          } else {
-            const cur = statAgg.get(key);
-            cur.count++;
-            if (cur.canSum) cur.sum = Math.round((cur.sum + enNums[0]) * 100) / 100;
-          }
+      const { sEn = [], sZh = [] } = effectiveStats(n);
+      for (let i = 0; i < sEn.length; i++) {
+        const en = sEn[i], zh = sZh[i] || '';
+        const enNums = (en.match(numRe) || []).map(Number);
+        const zhNums = (zh.match(numRe) || []).map(Number);
+        const canSum = enNums.length === 1 && (!zh || zhNums.length === 1);
+        const key = canSum ? en.replace(numRe, '#').toLowerCase() : en.toLowerCase();
+        if (!statAgg.has(key)) {
+          statAgg.set(key, { canSum, sum: canSum ? enNums[0] : 0, en, zh, count: 1 });
+        } else {
+          const cur = statAgg.get(key);
+          cur.count++;
+          if (cur.canSum) cur.sum = Math.round((cur.sum + enNums[0]) * 100) / 100;
         }
       }
     }
@@ -1732,7 +1851,7 @@
 
     allocImportant.sort((a, b) => (a.k === 'keystone' ? 0 : 1) - (b.k === 'keystone' ? 0 : 1) || (a.asc ? 0 : 1) - (b.asc ? 0 : 1));
     document.getElementById('alloc-notable-count').textContent = allocImportant.length;
-    document.getElementById('empty-alloc').hidden = state.allocated.size > 0;
+    document.getElementById('empty-alloc').hidden = allocImportant.length > 0;
     const allocUl = document.getElementById('alloc-notables-list');
     allocUl.innerHTML = '';
     for (const n of allocImportant) {
@@ -1814,6 +1933,9 @@
     document.getElementById('app-title').textContent = t.title;
     document.getElementById('sidebar-title').textContent = t.sidebarTitle;
     document.getElementById('search-input').placeholder = t.searchPh;
+    document.getElementById('allocation-mode').setAttribute('aria-label', state.lang === 'en' ? 'Allocation mode' : '加点模式');
+    document.getElementById('stats-mode').setAttribute('aria-label', state.lang === 'en' ? 'Weapon set for stats' : '属性汇总武器组');
+    document.getElementById('share-msg').textContent = '';
     document.getElementById('baryanic-tip').textContent = t.baryanicTip;
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       const k = el.getAttribute('data-i18n');
@@ -1823,6 +1945,8 @@
       b.classList.toggle('active', b.dataset.lang === state.lang);
     });
     populateClassAndAscSelects();
+    syncModeButtons();
+    updateMetrics();
     renderSidebar();
     renderSavedBuildsList();
     if (state.selectedPopoverId) renderPopover();
@@ -1872,18 +1996,15 @@
 
   // Build Code & Saved Builds Management
   function buildSnapshotObj() {
-    let mainPts = 0, ascPts = 0;
-    for (const [id, kind] of state.allocated.entries()) {
-      const n = nodesById.get(id);
-      if (!n) continue;
-      if (kind === 'asc') { if (!n.free) ascPts++; } else mainPts++;
-    }
+    const { mainPts, ascPts } = pointTotals();
     return {
       v: 1,
       name: (state.buildName || '').trim() || (state.lang === 'en' ? 'Untitled Build' : '未命名构筑'),
       c: state.classId,
       a: state.ascId,
       n: [...state.allocated.keys()],
+      w1: [...state.weaponSets.w1.keys()],
+      w2: [...state.weaponSets.w2.keys()],
       r: [...state.allocated].filter(([, kind]) => kind === 'remote').map(([id]) => id),
       at: Object.fromEntries(state.attrChoice),
       j: [...state.activeJewels.values()].map((x) => [x.nodeId, x.mode, x.color, x.visible ? 1 : 0]),
@@ -1894,6 +2015,7 @@
 
   function applySnapshotObj(obj) {
     if (!obj || !classesById.has(obj.c)) return false;
+    if (WEAPON_SETS.some(mode => obj[mode] != null && !Array.isArray(obj[mode]))) return false;
     state.classId = obj.c;
     state.ascId = obj.a || '';
     state.flags.baryanic = !!obj.b;
@@ -1910,14 +2032,22 @@
         state.activeJewels.set(nid, { nodeId: nid, mode, color: color || PALETTE[0], visible: vis !== 0 });
       }
     }
-    state.allocated.clear();
-    state.attrChoice.clear();
+    clearAllocations();
     for (const nid of obj.n || []) {
       const node = nodesById.get(nid);
       if (!node) continue;
       state.allocated.set(nid, node.asc ? 'asc' : 'connected');
     }
-    for (const [nid, ac] of Object.entries(obj.at || {})) state.attrChoice.set(nid, ac);
+    for (const mode of WEAPON_SETS) {
+      for (const rawId of obj[mode] || []) {
+        const id = String(rawId);
+        const node = nodesById.get(id);
+        if (node && supportsWeaponPoints(node) && !ownerOf(id)) allocations(mode).set(id, 'connected');
+      }
+    }
+    for (const [nid, ac] of Object.entries(obj.at || {})) {
+      if (nodesById.get(nid)?.attr && ['str', 'dex', 'int'].includes(ac)) state.attrChoice.set(nid, ac);
+    }
     populateClassAndAscSelects();
     reconcileAllocation();
     onStateChanged(false);
@@ -1945,8 +2075,10 @@
     state.buildName = state.lang === 'en' ? `New Build ${nextNum}` : `新构筑 ${nextNum}`;
     const nameInput = document.getElementById('build-name');
     nameInput.value = state.buildName;
-    state.allocated.clear();
-    state.attrChoice.clear();
+    clearAllocations();
+    state.mode = 'shared';
+    state.statsSet = 'w1';
+    syncModeButtons();
     state.activeJewels.clear();
     state.flags.baryanic = false;
     document.getElementById('flag-baryanic').checked = false;
@@ -2134,8 +2266,9 @@
 
     if (btn === 2) {
       // Right-click: cycle attribute if allocated attribute node, else directly allocate/refund
-      if (hit.attr && state.allocated.has(hit.id)) cycleAttribute(hit.id);
-      else toggleAllocation(hit.id);
+      if (hit.attr && ownerOf(hit.id)) {
+        if (ownerOf(hit.id) === state.mode || hit.asc) cycleAttribute(hit.id);
+      } else toggleAllocation(hit.id);
       return;
     }
 
@@ -2173,6 +2306,37 @@
   }, { passive: false });
 
   // HUD Controls
+  function syncModeButtons() {
+    for (const btn of document.querySelectorAll('#allocation-mode button, #stats-mode button')) {
+      const active = btn.dataset.mode === state.mode || btn.dataset.statsSet === state.statsSet;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function setAllocationMode(mode) {
+    if (mode === state.mode) return;
+    state.mode = mode;
+    syncModeButtons();
+    updateMetrics();
+    hoverPlan = state.hoveredId ? planAllocation(state.hoveredId) : null;
+    if (state.selectedPopoverId) renderPopover();
+    else if (state.hoveredId && !tooltipEl.hidden) showTooltip(nodesById.get(state.hoveredId), hoverX, hoverY);
+    requestDraw();
+  }
+
+  document.getElementById('allocation-mode').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-mode]');
+    if (btn) setAllocationMode(btn.dataset.mode);
+  });
+  document.getElementById('stats-mode').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-stats-set]');
+    if (!btn || btn.dataset.statsSet === state.statsSet) return;
+    state.statsSet = btn.dataset.statsSet;
+    syncModeButtons();
+    renderSidebar();
+  });
+
   document.getElementById('lang-seg').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-lang]');
     if (!btn) return;
@@ -2184,8 +2348,7 @@
     state.classId = e.target.value;
     const cls = getClass();
     state.ascId = cls.ascendancies?.[0]?.id || '';
-    state.allocated.clear();
-    state.attrChoice.clear();
+    clearAllocations();
     populateClassAndAscSelects();
     reconcileAllocation();
     onStateChanged();
@@ -2228,8 +2391,7 @@
   });
 
   document.getElementById('btn-clear-alloc').addEventListener('click', () => {
-    state.allocated.clear();
-    state.attrChoice.clear();
+    clearAllocations();
     reconcileAllocation();
     onStateChanged();
   });
@@ -2353,7 +2515,9 @@
       return;
     }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-    if (e.key === 'Escape') { closePopover(); hideTooltip(); }
+    const modeKey = { q: 'shared', w: 'w1', e: 'w2' }[e.key.toLowerCase()];
+    if (modeKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setAllocationMode(modeKey); }
+    else if (e.key === 'Escape') { closePopover(); hideTooltip(); }
     else if (e.key === '1') { state.lang = 'zh'; applyLanguage(); }
     else if (e.key === '2') { state.lang = 'en'; applyLanguage(); }
     else if (e.key === 'a' || e.key === 'A') { if (getAsc()) { state.viewingAsc ? fitMainTree(true) : focusAscendancy(); } }
@@ -2361,6 +2525,7 @@
   });
 
   window.addEventListener('resize', () => { resizeCanvas(); syncLeftPanelTop(); });
+  new ResizeObserver(syncLeftPanelTop).observe(document.getElementById('map-hud'));
 
   // Boot
   state.savedBuilds = readSavedBuilds();

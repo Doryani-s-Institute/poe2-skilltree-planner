@@ -16,6 +16,9 @@
   --str: #e66a5c;
   --dex: #5cd68d;
   --int: #69a8ff;
+  --mode-shared: #e9be5f;
+  --mode-w1: #e05a47;
+  --mode-w2: #49c983;
   --edge: 12px;
   --sidebar-width: 296px;
   --left-panel-width: 276px;
@@ -111,7 +114,8 @@ body.sidebar-collapsed .map-hud {
   color: var(--muted);
 }
 .metrics span { white-space: nowrap; }
-.metrics span + span::before {
+.metrics > span + span::before,
+.metrics > #weapon-metrics + span::before {
   content: "·";
   margin-right: 6px;
   color: var(--dim);
@@ -128,7 +132,31 @@ body.sidebar-collapsed .map-hud {
 .metrics #passive-metric.over-budget b { color: var(--danger); }
 .metrics #passive-metric.over-budget #m-pts { text-decoration: underline; }
 
-/* Segmented language switcher */
+#weapon-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.weapon-metric-separator { color: var(--dim); }
+#weapon-metrics:has(> .weapon-metric[hidden]) > .weapon-metric-separator {
+  display: none;
+}
+.weapon-metric {
+  padding: 0 4px;
+  border: 1px solid var(--divider);
+  border-radius: 4px;
+}
+.weapon-metric, .weapon-metric b { color: var(--mode-color); }
+.weapon-metric b:last-child { font-weight: 400; }
+.weapon-metric.over {
+  color: var(--danger);
+  border-color: currentColor;
+}
+.weapon-metric.over b { color: inherit; }
+.weapon-metric.over b:first-of-type { text-decoration: underline; }
+.weapon-metric.dimmed { opacity: 0.42; transition: opacity 0.12s; }
+
+/* Segmented controls */
 .seg {
   display: inline-flex;
   border: 1px solid var(--line);
@@ -150,6 +178,34 @@ body.sidebar-collapsed .map-hud {
   background: rgba(88, 213, 232, 0.16);
   color: var(--cyan);
   font-weight: 600;
+}
+
+.weapon-seg button[data-mode="shared"] { --mode-color: var(--mode-shared); }
+.weapon-seg button[data-mode="w1"],
+.weapon-seg button[data-stats-set="w1"],
+#metric-w1 { --mode-color: var(--mode-w1); }
+.weapon-seg button[data-mode="w2"],
+.weapon-seg button[data-stats-set="w2"],
+#metric-w2 { --mode-color: var(--mode-w2); }
+
+.weapon-seg button {
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.weapon-seg button + button { border-inline-start: 1px solid var(--line); }
+.weapon-seg button:is(.active, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--mode-color) 16%, transparent);
+  color: var(--mode-color);
+  font-weight: inherit;
+  box-shadow: inset 0 -2px var(--mode-color);
+}
+.weapon-seg button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -3px;
+}
+.weapon-seg kbd {
+  color: inherit;
+  font: 10px ui-monospace, Consolas, monospace;
 }
 
 /* Controls */
@@ -558,6 +614,12 @@ body.sidebar-collapsed .map-hud {
 }
 
 /* Attributes & Stats summary */
+#stats-mode {
+  display: flex;
+  margin: 9px 10px 0;
+}
+#stats-mode button { flex: 1; }
+
 .attr-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -580,6 +642,36 @@ body.sidebar-collapsed .map-hud {
 .attr-box.str .attr-val { color: var(--str); }
 .attr-box.dex .attr-val { color: var(--dex); }
 .attr-box.int .attr-val { color: var(--int); }
+
+@media (max-width: 720px) {
+  body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    padding: var(--edge) var(--edge) 52px;
+  }
+  .map-hud,
+  body.sidebar-collapsed .map-hud {
+    position: static;
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .left-panel, .map-sidebar {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    max-height: 100% !important;
+  }
+  .left-panel.collapsed { justify-self: start; }
+  .map-sidebar.collapsed { justify-self: end; }
+  .build-bar { flex-wrap: wrap; }
+  .build-name-input { min-width: 64px; }
+  .attr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .attr-box { padding-inline: 2px; }
+  .attr-lbl { overflow-wrap: anywhere; }
+}
 
 .stat-summary-list { padding: 4px 12px 12px; }
 .stat-summary-list li {

@@ -24,8 +24,19 @@
         <button type="button" data-lang="en" title="快捷键 2">EN</button>
       </div>
 
+      <div class="seg weapon-seg" id="allocation-mode" role="group" aria-label="加点模式">
+        <button type="button" data-mode="shared" aria-keyshortcuts="Q"><span data-i18n="modeShared">通用</span> <kbd>Q</kbd></button>
+        <button type="button" data-mode="w1" aria-keyshortcuts="W"><span data-i18n="modeW1">武器组 1</span> <kbd>W</kbd></button>
+        <button type="button" data-mode="w2" aria-keyshortcuts="E"><span data-i18n="modeW2">武器组 2</span> <kbd>E</kbd></button>
+      </div>
+
       <div class="metrics">
         <span id="passive-metric" class="gold-metric"><span data-i18n="pts">天赋</span> <b id="m-pts">0</b>/<b id="m-pts-max">123</b></span>
+        <div id="weapon-metrics" hidden>
+          <span id="metric-w1" class="weapon-metric"><span data-i18n="metricW1">武器1</span> <b id="m-w1">0</b>/<b id="m-w1-max">24</b></span>
+          <span class="weapon-metric-separator" aria-hidden="true">·</span>
+          <span id="metric-w2" class="weapon-metric"><span data-i18n="metricW2">武器2</span> <b id="m-w2">0</b>/<b id="m-w2-max">24</b></span>
+        </div>
         <span class="gold-metric"><span data-i18n="ascPts">升华</span> <b id="m-asc-pts">0</b>/8</span>
         <span class="cyan-metric"><span data-i18n="jewels">珠宝</span> <b id="m-jewels">0</b></span>
         <span><span data-i18n="fromNothing">从无到有</span> <b id="m-fn">0</b></span>
@@ -48,7 +59,7 @@
       <span class="hud-divider"></span>
 
       <label class="check-pill"><input type="checkbox" id="flag-sockets"><span data-i18n="showSockets">孔位</span></label>
-      <label class="check-pill"><input type="checkbox" id="flag-keystones"><span data-i18n="showKeystones">基石</span></label>
+      <label class="check-pill"><input type="checkbox" id="flag-keystones"><span data-i18n="showKeystones">基石天赋</span></label>
       <label class="check-pill"><input type="checkbox" id="flag-smalls"><span data-i18n="showSmalls">高亮小点</span></label>
       <span class="baryanic-wrap">
         <label class="check-pill"><input type="checkbox" id="flag-baryanic"><span data-i18n="baryanic">巴雅地脉 +40%</span></label>
@@ -104,11 +115,12 @@
         <summary data-i18n="shortcutTitle">快捷键与操作说明 ▾</summary>
         <div class="shortcut-list">
           <div><kbd>Ctrl+S</kbd> 快速保存当前加点方案</div>
-          <div><kbd>左键</kbd> 分配/取消天赋；点击孔位或基石打开珠宝配置</div>
-          <div><kbd>Shift+左键</kbd> 或 <kbd>右键</kbd> 直接分配/取消孔位或基石</div>
+          <div><kbd>左键</kbd> 分配/取消天赋；点击孔位或基石天赋打开珠宝配置</div>
+          <div><kbd>Shift+左键</kbd> 或 <kbd>右键</kbd> 直接分配/取消孔位或基石天赋</div>
           <div><kbd>右键</kbd> 已点「+5属性点」快速切换 力/敏/智</div>
           <div><kbd>滚轮</kbd> 缩放 · <kbd>拖拽</kbd> 平移 · <kbd>双击空白</kbd> 适应全图</div>
           <div><kbd>1</kbd> 中文 · <kbd>2</kbd> EN · <kbd>A</kbd> 升华树 · <kbd>/</kbd> 搜索 · <kbd>Esc</kbd> 关闭浮层</div>
+          <div><kbd>Q</kbd> <span data-i18n="modeShared">通用</span> · <kbd>W</kbd> <span data-i18n="modeW1">武器组 1</span> · <kbd>E</kbd> <span data-i18n="modeW2">武器组 2</span></div>
         </div>
       </details>
     </div>
@@ -140,7 +152,7 @@
           <span data-i18n="activeList">已激活范围</span>
           <span id="active-count" class="mono">0</span>
         </div>
-        <p id="empty-jewels" class="empty-state" data-i18n="emptyJewels">点击任意珠宝孔（青环）配置失落时空/受控蜕变范围，或点击任意基石（金菱）开启「从无到有」。</p>
+        <p id="empty-jewels" class="empty-state" data-i18n="emptyJewels">点击任意珠宝孔（青环）配置失落时空/受控蜕变范围，或点击任意基石天赋（金菱）开启「从无到有」。</p>
         <ul id="active-list"></ul>
 
         <div id="overlap-block" hidden>
@@ -154,6 +166,10 @@
 
       <!-- Tab 2: Character Stats & Allocated Keystones/Notables -->
       <div class="tab-pane" id="pane-stats" hidden>
+        <div class="seg weapon-seg" id="stats-mode" role="group" aria-label="属性汇总武器组">
+          <button type="button" data-stats-set="w1" data-i18n="modeW1">武器组 1</button>
+          <button type="button" data-stats-set="w2" data-i18n="modeW2">武器组 2</button>
+        </div>
         <div class="attr-grid">
           <div class="attr-box str">
             <div class="attr-lbl" data-i18n="str">力量</div>
@@ -170,7 +186,7 @@
         </div>
 
         <div class="section-hd">
-          <span data-i18n="allocKeystones">已点基石 & 核心</span>
+          <span data-i18n="allocKeystones">已点基石天赋与核心天赋</span>
           <span id="alloc-notable-count" class="mono">0</span>
         </div>
         <p id="empty-alloc" class="empty-state" data-i18n="emptyAlloc">点击任意天赋节点自动沿最短路径分配；再次点击取消并级联回退。</p>
