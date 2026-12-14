@@ -182,7 +182,8 @@
   }
 
   // Jewel coverage cache
-  const coverageByNode = new Map(); // nodeId -> Array<{ sourceId, mode, color }>
+  const visibleCoverageByNode = new Map(); // nodeId -> visible jewel sources
+  const jewelRemoteNodes = new Set(); // Eligible nodes, including coverage from hidden jewels
   const entwinedKeystones = new Set(); // IDs of validated main-tree sources
   const perSourceStats = new Map(); // sourceId -> { notables, smalls, overlaps }
   let overlappingNotables = [];
@@ -302,25 +303,30 @@
     return d >= radii.worldInner - TOLERANCE && d <= radii.worldOuter + TOLERANCE;
   }
 
-  // Recompute all jewel & From Nothing coverage
+  // Recompute mechanical eligibility separately from displayed coverage.
   function recomputeCoverage() {
-    coverageByNode.clear();
+    visibleCoverageByNode.clear();
+    jewelRemoteNodes.clear();
     perSourceStats.clear();
 
-    const visibleSources = [];
+    const sources = [];
     for (const src of state.activeJewels.values()) {
       const sNode = nodesById.get(src.nodeId);
       if (!isNodeUnlocked(sNode)) continue;
       const radii = effectiveRadii(src.mode);
       perSourceStats.set(src.nodeId, { notables: 0, smalls: 0, overlaps: 0 });
-      if (src.visible) visibleSources.push({ ...src, node: sNode, radii });
+      sources.push({ ...src, node: sNode, radii });
     }
 
     for (const n of mainNodes) {
       if (n.k === 'class_start' || !isNodeUnlocked(n)) continue;
       let list = null;
-      for (const src of visibleSources) {
+      for (const src of sources) {
         if (isNodeInSource(src.node, n, src.radii)) {
+          if (src.mode === 'from_nothing' || JEWEL_MODES[src.mode].inner > 0) {
+            jewelRemoteNodes.add(n.id);
+          }
+          if (!src.visible) continue;
           if (!list) list = [];
           list.push(src);
           const st = perSourceStats.get(src.nodeId);
@@ -328,12 +334,12 @@
           else if (n.k === 'small') st.smalls++;
         }
       }
-      if (list) coverageByNode.set(n.id, list);
+      if (list) visibleCoverageByNode.set(n.id, list);
     }
 
     overlappingNotables = [];
     coveredNotablesCount = 0;
-    for (const [id, list] of coverageByNode.entries()) {
+    for (const [id, list] of visibleCoverageByNode.entries()) {
       const n = nodesById.get(id);
       if (n.k !== 'notable') continue;
       coveredNotablesCount++;
@@ -385,12 +391,7 @@
   function canAllocateRemotely(node) {
     if (!isNodeUnlocked(node) || node.asc || node.k === 'class_start') return false;
     if (node.k !== 'keystone' && node.kir?.some(id => entwinedKeystones.has(id))) return true;
-    const list = coverageByNode.get(node.id);
-    if (!list) return false;
-    for (const src of list) {
-      if (src.mode === 'from_nothing' || JEWEL_MODES[src.mode].inner > 0) return true;
-    }
-    return false;
+    return jewelRemoteNodes.has(node.id);
   }
 
   function reconcileAllocation() {
@@ -707,7 +708,13 @@
     const existing = state.activeJewels.get(nodeId);
     if (!existing) return;
     existing.visible = !existing.visible;
-    reconcileAllocation();
+    recomputeCoverage();
+    if (state.highlightedOverlapId && !overlappingNotables.some(x => x.node.id === state.highlightedOverlapId)) {
+      state.highlightedOverlapId = null;
+    }
+    if (state.hoveredId && !tooltipEl.hidden) {
+      showTooltip(nodesById.get(state.hoveredId), hoverX, hoverY);
+    }
     onStateChanged();
   }
 
@@ -1313,7 +1320,7 @@
         }
 
         // Jewel Coverage Highlights (Notables always; Smalls if flag enabled)
-        const cov = coverageByNode.get(n.id);
+        const cov = visibleCoverageByNode.get(n.id);
         if (cov && cov.length > 0 && (n.k === 'notable' || (n.k === 'small' && state.flags.smalls))) {
           const ringR = r * (n.k === 'notable' ? 1.18 : 1.12);
           const lw = Math.max(n.k === 'notable' ? 11 : 7, (n.k === 'notable' ? 1.6 : 1.1) / camera.scale);
@@ -1497,7 +1504,7 @@
 
     // Jewel coverage sources
     const srcEl = document.getElementById('tt-sources');
-    const cov = coverageByNode.get(n.id) || [];
+    const cov = visibleCoverageByNode.get(n.id) || [];
     srcEl.innerHTML = '';
     for (const src of cov) {
       const sn = nodesById.get(src.nodeId);
