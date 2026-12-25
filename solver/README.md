@@ -1,3 +1,5 @@
+> 此目录保留 v9 供历史对照。请使用[现行在线求解器](https://doryani-s-institute.github.io/poe2-skilltree-solver/)或查看[独立源码仓库](https://github.com/Doryani-s-Institute/poe2-skilltree-solver)。
+
 # PoE2 1.0 角色天赋最优路线求解器 (v9)
 
 参考 `mygo-atlas` 的三栏桌面交互逻辑与 `poe2-1.0-skilltree-bilingual` 的清爽画布渲染构建的《流放之路2》（Path of Exile 2）1.0.0「瓦爾克拉斯征服者」（Conquerors of Wraeclast）**角色被动天赋树最优路线求解器与珠宝范围模拟器**。
